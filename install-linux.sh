@@ -1,126 +1,235 @@
-#!/bin/sh
+#!/usr/bin/env bash
 set -Eeuo pipefail
-cd -- "$(dirname -- "$0")"
-pwd
 
-if [[ -d build ]]; then
-  rm -rf build
-fi
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+BUILD="$ROOT/build"
+PREFIX="/usr/local"
+INCLUDE="$PREFIX/include/nes"
+LIB="$PREFIX/lib/libnes.so"
+BIN="$PREFIX/bin"
 
-mkdir build
+CC="${CC:-cc}"
+CXX="${CXX:-c++}"
+PKG_CONFIG="${PKG_CONFIG:-pkg-config}"
 
-LIB_C_FILES="
-  emulator.c
-  core/apu.c
-  core/cpu.c
-  core/mmu.c
-  core/ppu.c
-  core/cartridge/cartridge.c
-"
+LIB_C_FILES=(
+    emulator.c
+    core/apu.c
+    core/cpu.c
+    core/mmu.c
+    core/ppu.c
+    core/cartridge/cartridge.c
+)
 
-LIB_CPP_CILES="
-  core/cartridge/mapper.cpp
-"
+LIB_CPP_FILES=(
+    core/cartridge/mapper.cpp
+)
 
-EXE_FILES="
-  main.c
-"
+RED=$'\033[31m'
+GREEN=$'\033[32m'
+BLUE=$'\033[34m'
+RESET=$'\033[0m'
 
-__COMPILE_FILES() {
-  i=0
-
-  for file in $LIB_C_FILES; do
-    echo "Compiling $file..."
-    cc -std=c23 -O3 -march=native -c $file -o build/$i.o -fPIC
-    i=$((i + 1))
-  done
-
-  for file in $LIB_CPP_CILES; do
-    echo "Compiling $file..."
-    c++ -std=c++23 -O3 -march=native -c $file -o build/$i.o -fPIC
-    i=$((i + 1))
-  done
-}
-
-INSTALL_EXE() {
-  echo ""
-  echo "==================================="
-  echo "INSTALLING NES-EMULATOR EXECUTEABLE"
-  echo "==================================="
-
-  if [[ ! -e /usr/local/lib/libnes.so ]]; then
-    echo "Emulator library is not installed. Install it first."
+fail() {
+    printf '%sError: %s%s\n' "$RED" "$*" "$RESET" >&2
     exit 1
-  fi
-
-  echo "Linking exe..."
-  cc main.c -march=native -fPIC $(pkg-config --cflags --libs sdl2 --libs gtk+-3.0) -lnes -lm -o build/nes
-
-  echo "Copying exe..."
-  sudo mkdir -p /usr/local/bin
-  sudo cp build/nes /usr/local/bin/nes -f
-
-  echo ""
-  echo "Compiling nestest..."
-  sudo cc nestest.c core/cpu.c -march=native -o /usr/local/bin/nes-nestest
-
-  echo ""
-  echo "App installed successfully."
-  echo ""
-  echo "Use:"
-  echo "> /usr/local/bin/nes <nes-file>"
-
-  rm -rf build
-  exit 0
 }
 
-INSTALL_LIBRARY() {
-  echo ""
-  echo "==================================="
-  echo "  INSTALLING NES-EMULATOR LIBRARY  "
-  echo "==================================="
-
-  INCLUDE="/usr/local/include/nes"
-
-  if [[ -d $INCLUDE ]]; then
-    sudo rm -rf $INCLUDE
-  fi
-
-  echo "Copying include files..."
-  sudo mkdir -p $INCLUDE/core/{cartridge/mappers,cpu}
-  sudo cp -aL include/emulator.h $INCLUDE/
-  sudo cp -aL include/core/*.h $INCLUDE/core/
-  sudo cp -aL include/core/cartridge/*.h $INCLUDE/core/cartridge/
-  sudo cp -aL include/core/cartridge/mappers/*.hpp $INCLUDE/core/cartridge/mappers/
-  echo ""
-
-  __COMPILE_FILES
-  echo ""
-  echo "Linking library..."
-  c++ -shared -march=native -O3 -fPIC build/*.o -o build/libnes.so
-
-  echo "Copying library..."
-  sudo mkdir -p /usr/local/lib
-  sudo cp build/libnes.so /usr/local/lib/libnes.so -f
-  sudo ldconfig
-
-  echo ""
-  echo "Library installed successfully."
-  echo "Inspect $INCLUDE/emulator.h"
-  echo ""
-  echo "Use: (C)"
-  echo "> #include <nes/emulator.h>"
-
-  rm -rf build
-  exit 0
+info() {
+    printf '%s==> %s%s\n' "$BLUE" "$*" "$RESET"
 }
 
-case "${1:-}" in
-  "lib") INSTALL_LIBRARY ;;
-  "exe") INSTALL_EXE ;;
-esac
+success() {
+    printf '%s==> %s%s\n' "$GREEN" "$*" "$RESET"
+}
 
-echo "$0 lib ::  To install library."
-echo "$0 exe ::  To install SDL all."
+check_command() {
+    command -v "$1" >/dev/null 2>&1 || fail "Missing dependency: $1"
+}
 
-exit 1
+check_pkg() {
+    "$PKG_CONFIG" --exists "$1" || fail "Missing dependency: $1"
+}
+
+cleanup() {
+    rm -rf -- "$BUILD"
+}
+
+trap cleanup EXIT
+
+check_dependencies() {
+    info "Checking build dependencies"
+
+    check_command "$CC"
+    check_command "$CXX"
+    check_command "$PKG_CONFIG"
+    check_command sudo
+
+    check_pkg sdl2
+    check_pkg gtk+-3.0
+
+    for file in "${LIB_C_FILES[@]}" "${LIB_CPP_FILES[@]}" main.c nestest.c; do
+        [[ -f "$ROOT/$file" ]] || fail "Required source file not found: $file"
+    done
+
+    [[ -d "$ROOT/include" ]] || fail "include directory not found"
+    [[ -f "$ROOT/include/emulator.h" ]] || fail "include/emulator.h not found"
+
+    success "All dependencies satisfied"
+}
+
+prepare_build() {
+    rm -rf -- "$BUILD"
+    mkdir -p "$BUILD"
+}
+
+compile_library() {
+    local index=0
+    local file
+
+    info "Compiling C sources"
+
+    for file in "${LIB_C_FILES[@]}"; do
+        printf '  %s\n' "$file"
+
+        "$CC" \
+            -std=c23 \
+            -O3 \
+            -march=native \
+            -fPIC \
+            -I"$ROOT/include" \
+            -I"$ROOT" \
+            -c "$ROOT/$file" \
+            -o "$BUILD/$index.o"
+
+        index=$((index + 1))
+    done
+
+    info "Compiling C++ sources"
+
+    for file in "${LIB_CPP_FILES[@]}"; do
+        printf '  %s\n' "$file"
+
+        "$CXX" \
+            -std=c++23 \
+            -O3 \
+            -march=native \
+            -fPIC \
+            -I"$ROOT/include" \
+            -I"$ROOT" \
+            -c "$ROOT/$file" \
+            -o "$BUILD/$index.o"
+
+        index=$((index + 1))
+    done
+
+    info "Linking shared library"
+
+    "$CXX" \
+        -shared \
+        -O3 \
+        -march=native \
+        -fPIC \
+        "$BUILD"/*.o \
+        -o "$BUILD/libnes.so"
+
+    success "Library compiled successfully"
+}
+
+install_headers() {
+    info "Installing headers"
+
+    sudo mkdir -p \
+        "$INCLUDE/core/cartridge/mappers" \
+        "$INCLUDE/core/cpu"
+
+    sudo cp -aL "$ROOT/include/emulator.h" "$INCLUDE/"
+    sudo cp -aL "$ROOT/include/core/." "$INCLUDE/core/"
+
+    success "Headers installed"
+}
+
+install_library() {
+    info "Installing NES emulator library"
+
+    prepare_build
+    compile_library
+    install_headers
+
+    sudo mkdir -p "$PREFIX/lib"
+    sudo install -m 755 "$BUILD/libnes.so" "$LIB"
+    sudo ldconfig
+
+    success "Library installed: $LIB"
+}
+
+install_executable() {
+    info "Installing NES emulator executable"
+
+    [[ -f "$LIB" ]] || fail "NES library not installed. Run: $0 lib"
+
+    prepare_build
+
+    info "Compiling executable"
+
+    "$CC" \
+        -std=c23 \
+        -O3 \
+        -march=native \
+        -I"$ROOT/include" \
+        -L"$PREFIX/lib" \
+        -Wl,-rpath,"$PREFIX/lib" \
+        "$ROOT/main.c" \
+        $("$PKG_CONFIG" --cflags --libs sdl2 gtk+-3.0) \
+        -lnes \
+        -lm \
+        -o "$BUILD/nes"
+
+    info "Compiling nestest"
+
+    "$CC" \
+        -std=c23 \
+        -O3 \
+        -march=native \
+        -I"$ROOT/include" \
+        "$ROOT/nestest.c" \
+        "$ROOT/core/cpu.c" \
+        -o "$BUILD/nes-nestest"
+
+    sudo mkdir -p "$BIN"
+    sudo install -m 755 "$BUILD/nes" "$BIN/nes"
+    sudo install -m 755 "$BUILD/nes-nestest" "$BIN/nes-nestest"
+
+    success "Executable installed successfully"
+
+    printf '\nUsage:\n'
+    printf '  nes <nes-file>\n'
+    printf '  nes-nestest\n'
+}
+
+usage() {
+    printf 'Usage: %s {lib|exe}\n\n' "$0"
+    printf '  lib    Build and install the shared library\n'
+    printf '  exe    Build and install the executable and nestest\n'
+}
+
+main() {
+    cd "$ROOT"
+
+    case "${1:-}" in
+        lib)
+            check_dependencies
+            install_library
+            ;;
+        exe)
+            check_dependencies
+            install_executable
+            ;;
+        *)
+            usage
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"
