@@ -235,13 +235,12 @@ static void reset_state(NesAPU *apu, bool soft_reset) {
 
   if (soft_reset) {
     apu->triangle = saved_triangle;
-    memset(&apu->triangle.length, 0, sizeof(apu->triangle.length));
   }
 
-  apu->pulse1.enabled   = true;
-  apu->pulse2.enabled   = true;
-  apu->triangle.enabled = true;
-  apu->noise.enabled    = true;
+  apu->pulse1.enabled   = false;
+  apu->pulse2.enabled   = false;
+  apu->triangle.enabled = false;
+  apu->noise.enabled    = false;
   apu->dmc.enabled      = false;
 
   apu->noise.shift_register = 1;

@@ -17,6 +17,12 @@
 #define AUDIO_CAPACITY 32768u
 #define AUDIO_MASK (AUDIO_CAPACITY - 1u)
 
+typedef enum {
+  SCALE_MODE_4_3,
+  SCALE_MODE_FIT,
+  SCALE_MODE_INTEGER
+} ScaleMode;
+
 typedef struct {
   GtkWidget        *window;
   GtkWidget        *drawing_area;
@@ -53,7 +59,7 @@ typedef struct {
   gint64            fps_started;
   gint64            frame_deadline;
   gint64            frame_period_us;
-  gboolean          integer_scale;
+  ScaleMode         scale_mode;
   gboolean          smooth_filter;
   gboolean          fullscreen;
   gboolean          closing;
@@ -285,18 +291,35 @@ static gboolean draw_frame(GtkWidget *widget, cairo_t *cr, gpointer data) {
   if (width <= 0 || height <= 0)
     return FALSE;
 
-  double scale_x = (double)width / NES_WIDTH;
-  double scale_y = (double)height / NES_HEIGHT;
-  double scale   = MIN(scale_x, scale_y);
+  double draw_width;
+  double draw_height;
+  double scale_x;
+  double scale_y;
 
-  if (app.integer_scale) {
-    int integer = (int)floor(scale);
-    if (integer >= 1)
-      scale = integer;
+  if (app.scale_mode == SCALE_MODE_4_3) {
+    const double aspect_ratio = 4.0 / 3.0;
+    if ((double)width / height > aspect_ratio) {
+      draw_height = height;
+      draw_width  = draw_height * aspect_ratio;
+    } else {
+      draw_width  = width;
+      draw_height = draw_width / aspect_ratio;
+    }
+    scale_x = draw_width / NES_WIDTH;
+    scale_y = draw_height / NES_HEIGHT;
+  } else {
+    double scale = MIN((double)width / NES_WIDTH, (double)height / NES_HEIGHT);
+    if (app.scale_mode == SCALE_MODE_INTEGER) {
+      int integer = (int)floor(scale);
+      if (integer >= 1)
+        scale = integer;
+    }
+    draw_width  = NES_WIDTH * scale;
+    draw_height = NES_HEIGHT * scale;
+    scale_x     = scale;
+    scale_y     = scale;
   }
 
-  double draw_width  = NES_WIDTH * scale;
-  double draw_height = NES_HEIGHT * scale;
   double x           = (width - draw_width) / 2.0;
   double y           = (height - draw_height) / 2.0;
 
@@ -314,7 +337,7 @@ static gboolean draw_frame(GtkWidget *widget, cairo_t *cr, gpointer data) {
 
   cairo_save(cr);
   cairo_translate(cr, x, y);
-  cairo_scale(cr, scale, scale);
+  cairo_scale(cr, scale_x, scale_y);
   cairo_set_source_surface(cr, surface, 0, 0);
   cairo_pattern_set_filter(
     cairo_get_source(cr),
@@ -715,7 +738,7 @@ static void mute_toggled(GtkToggleButton *button, gpointer data) {
 
 static void scale_changed(GtkComboBox *combo, gpointer data) {
   (void)data;
-  app.integer_scale = gtk_combo_box_get_active(combo) == 1;
+  app.scale_mode = (ScaleMode)gtk_combo_box_get_active(combo);
   gtk_widget_queue_draw(app.drawing_area);
 }
 
@@ -817,13 +840,16 @@ static GtkWidget *build_settings_dialog(void) {
   gtk_widget_set_halign(scale_label, GTK_ALIGN_START);
   app.scale_combo = gtk_combo_box_text_new();
   gtk_combo_box_text_append_text(
+    GTK_COMBO_BOX_TEXT(app.scale_combo), "4:3 (default)"
+  );
+  gtk_combo_box_text_append_text(
     GTK_COMBO_BOX_TEXT(app.scale_combo), "Fit to window"
   );
   gtk_combo_box_text_append_text(
     GTK_COMBO_BOX_TEXT(app.scale_combo), "Integer scaling"
   );
   gtk_combo_box_set_active(
-    GTK_COMBO_BOX(app.scale_combo), app.integer_scale ? 1 : 0
+    GTK_COMBO_BOX(app.scale_combo), app.scale_mode
   );
   g_signal_connect(app.scale_combo, "changed", G_CALLBACK(scale_changed), NULL);
   gtk_grid_attach(GTK_GRID(video), scale_label, 0, 0, 1, 1);
@@ -1241,7 +1267,7 @@ toolbar_button(const char *label, const char *tooltip, GCallback callback) {
 static void create_window(void) {
   app.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   gtk_window_set_title(GTK_WINDOW(app.window), "NES Emulator");
-  gtk_window_set_default_size(GTK_WINDOW(app.window), 1000, 720);
+  gtk_window_set_default_size(GTK_WINDOW(app.window), 960, 720);
   gtk_window_set_position(GTK_WINDOW(app.window), GTK_WIN_POS_CENTER);
   gtk_container_set_border_width(GTK_CONTAINER(app.window), 0);
   g_signal_connect(app.window, "destroy", G_CALLBACK(on_destroy), NULL);
@@ -1374,7 +1400,7 @@ int main(int argc, char **argv) {
   atomic_init(&app.loaded, false);
   atomic_init(&app.muted, false);
   atomic_init(&app.volume_milli, 1000);
-  app.integer_scale = TRUE;
+  app.scale_mode = SCALE_MODE_4_3;
 
   apply_css();
 
