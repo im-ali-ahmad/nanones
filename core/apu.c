@@ -70,10 +70,6 @@ static const private_NesAPU_FrameEvent FRAME_5_PAL[] = {
   {41566, 0                                         }
 };
 
-static void write_status(NesAPU *apu, u8 val);
-static void write_frame_counter(NesAPU *apu, u8 val);
-static void write_register(NesAPU *apu, u8 reg, u8 val);
-
 static void clock_quarter_frame(NesAPU *apu);
 static void clock_half_frame(NesAPU *apu);
 static void clock_frame_counter(NesAPU *apu);
@@ -209,14 +205,13 @@ void NesAPU_change_region(NesAPU *apu, NesRegion region) {
   apu->frame_counter.cycle = 0;
 }
 
-static void reset_state(NesAPU *apu, bool preserve_phase) {
-  if (!apu) {
-    return;
-  }
-
-  GlobalMemory *memory = apu->memory;
-  NesRegion     region = apu->region;
-  bool          phase  = apu->even_cycle;
+static void reset_state(NesAPU *apu, bool soft_reset) {
+  GlobalMemory           *memory         = apu->memory;
+  NesRegion               region         = apu->region;
+  bool                    phase          = apu->even_cycle;
+  u8                      last_4017      = apu->last_4017;
+  private_NesAPU_Triangle saved_triangle = apu->triangle;
+  private_NesAPU_DMC      saved_dmc      = apu->dmc;
 
   memset(&apu->pulse1, 0, sizeof(apu->pulse1));
   memset(&apu->pulse2, 0, sizeof(apu->pulse2));
@@ -228,35 +223,60 @@ static void reset_state(NesAPU *apu, bool preserve_phase) {
 
   apu->memory           = memory;
   apu->region           = region;
-  apu->even_cycle       = preserve_phase ? phase : false;
+  apu->even_cycle       = soft_reset ? phase : false;
+  apu->last_4017        = soft_reset ? last_4017 : 0x00;
   apu->apu_enabled      = true;
   apu->high_pass_input  = 0.0;
   apu->high_pass_output = 0.0;
   apu->low_pass_output  = 0.0;
   apu->audio_output     = 0.0;
 
-  apu->frame_counter.mode = NES_APU_FRAME_4_STEP;
+  configure_region(apu, region);
+
+  if (soft_reset) {
+    apu->triangle = saved_triangle;
+    memset(&apu->triangle.length, 0, sizeof(apu->triangle.length));
+  }
+
+  apu->pulse1.enabled   = true;
+  apu->pulse2.enabled   = true;
+  apu->triangle.enabled = true;
+  apu->noise.enabled    = true;
+  apu->dmc.enabled      = false;
 
   apu->noise.shift_register = 1;
+  apu->noise.timer_period   = apu->timing.noise_periods[0];
 
   apu->dmc.sample_buffer_empty = true;
   apu->dmc.silence             = true;
   apu->dmc.bits_remaining      = 8;
-  apu->dmc.sample_address      = 0xC000;
-  apu->dmc.sample_length       = 1;
 
-  configure_region(apu, region);
+  if (soft_reset) {
+    apu->dmc.irq_enabled    = saved_dmc.irq_enabled;
+    apu->dmc.loop           = saved_dmc.loop;
+    apu->dmc.rate_index     = saved_dmc.rate_index;
+    apu->dmc.timer_period   = saved_dmc.timer_period;
+    apu->dmc.sample_address = saved_dmc.sample_address;
+    apu->dmc.sample_length  = saved_dmc.sample_length;
+    apu->dmc.output_level   = saved_dmc.output_level & 1;
+  } else {
+    apu->dmc.timer_period   = apu->timing.dmc_periods[0] / 2;
+    apu->dmc.sample_address = 0xC000;
+    apu->dmc.sample_length  = 1;
+    apu->dmc.output_level   = 0;
+  }
 
-  apu->noise.timer_period = apu->timing.noise_periods[0];
-  apu->dmc.timer_period   = apu->timing.dmc_periods[0] / 2;
+  apu->frame_counter.mode = NES_APU_FRAME_4_STEP;
 }
 
 void NesAPU_soft_reset(NesAPU *apu) {
   reset_state(apu, true);
+  NesAPU_write_frame_counter(apu, apu->last_4017);
 }
 
 void NesAPU_reset(NesAPU *apu) {
   reset_state(apu, false);
+  NesAPU_write_frame_counter(apu, 0x00);
 }
 
 void NesAPU_tick(NesAPU *apu) {
@@ -284,10 +304,6 @@ void NesAPU_tick(NesAPU *apu) {
 }
 
 u8 NesAPU_read_status(NesAPU *apu) {
-  if (!apu) {
-    return 0;
-  }
-
   u8 result = 0;
 
   if (apu->pulse1.length.value)
@@ -310,24 +326,6 @@ u8 NesAPU_read_status(NesAPU *apu) {
   return result;
 }
 
-void NesAPU_write_status(NesAPU *apu, u8 val) {
-  if (apu) {
-    write_status(apu, val);
-  }
-}
-
-void NesAPU_write_frame_counter(NesAPU *apu, u8 val) {
-  if (apu) {
-    write_frame_counter(apu, val);
-  }
-}
-
-void NesAPU_write_register(NesAPU *apu, u8 reg, u8 val) {
-  if (apu) {
-    write_register(apu, reg, val);
-  }
-}
-
 f64 NesAPU_generate_sample(NesAPU *apu) {
   return apu ? apu->audio_output : 0.0;
 }
@@ -338,7 +336,7 @@ static void set_envelope(private_NesAPU_Envelope *envelope, u8 val) {
   envelope->volume          = val & 0x0F;
 }
 
-static void write_status(NesAPU *apu, u8 val) {
+void NesAPU_write_status(NesAPU *apu, u8 val) {
   apu->pulse1.enabled   = (val & 0x01) != 0;
   apu->pulse2.enabled   = (val & 0x02) != 0;
   apu->triangle.enabled = (val & 0x04) != 0;
@@ -381,11 +379,11 @@ static void write_status(NesAPU *apu, u8 val) {
   apu->dmc.irq_pending = false;
 }
 
-static void write_frame_counter(NesAPU *apu, u8 val) {
+void NesAPU_write_frame_counter(NesAPU *apu, u8 val) {
+  apu->last_4017 = val;
+
   private_NesAPU_FrameCounter *fc = &apu->frame_counter;
-
-  fc->mode = (val & 0x80) ? NES_APU_FRAME_5_STEP : NES_APU_FRAME_4_STEP;
-
+  fc->mode        = (val & 0x80) ? NES_APU_FRAME_5_STEP : NES_APU_FRAME_4_STEP;
   fc->irq_inhibit = (val & 0x40) != 0;
 
   if (fc->irq_inhibit) {
@@ -396,7 +394,7 @@ static void write_frame_counter(NesAPU *apu, u8 val) {
   fc->reset_delay   = apu->even_cycle ? 3 : 4;
 }
 
-static void write_register(NesAPU *apu, u8 reg, u8 val) {
+void NesAPU_write_register(NesAPU *apu, u8 reg, u8 val) {
   switch (reg) {
     case 0x00:
       set_envelope(&apu->pulse1.envelope, val);

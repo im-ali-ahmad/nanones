@@ -147,6 +147,7 @@ typedef struct NesAPU {
   f64                         high_pass_output;
   f64                         low_pass_output;
   f64                         audio_output;
+  u8                          last_4017;
   bool                        even_cycle : 1;
   bool                        apu_enabled : 1;
 } NesAPU;

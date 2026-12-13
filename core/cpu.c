@@ -30,10 +30,10 @@ void NesCPU_power_on(NesCPU *cpu) {
   ClockMemory   clock  = cpu->clock;
 
   memset(cpu, 0, sizeof(NesCPU));
-  cpu->memory = memory;
-  cpu->read   = read;
-  cpu->write  = write;
-  cpu->clock  = clock;
+  cpu->memory        = memory;
+  cpu->read          = read;
+  cpu->write         = write;
+  cpu->clock         = clock;
   cpu->reset_pending = true;
 }
 
