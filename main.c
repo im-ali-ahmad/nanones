@@ -471,8 +471,8 @@ static void load_rom_path(const char *path) {
   GStatBuf rom_stat;
   if (
     !g_file_test(path, G_FILE_TEST_IS_REGULAR) ||
-    g_stat(path, &rom_stat) != 0 ||
-    rom_stat.st_size < 16 || rom_stat.st_size > 512LL * 1024LL * 1024LL
+    g_stat(path, &rom_stat) != 0 || rom_stat.st_size < 16 ||
+    rom_stat.st_size > 512LL * 1024LL * 1024LL
   ) {
     set_status(
       "Invalid ROM file or unsupported file size (16 bytes to 512 MiB)"
@@ -669,8 +669,7 @@ static void import_battery(GtkWidget *widget, gpointer data) {
     if (
       !expected_size || expected_size > 64u * 1024u * 1024u ||
       !g_file_test(filename, G_FILE_TEST_IS_REGULAR) ||
-      g_stat(filename, &save_stat) != 0 ||
-      save_stat.st_size < 0 ||
+      g_stat(filename, &save_stat) != 0 || save_stat.st_size < 0 ||
       (guint64)save_stat.st_size != (guint64)expected_size
     ) {
       set_status(
@@ -1408,10 +1407,25 @@ int main(int argc, char **argv) {
   create_window();
   gtk_widget_show_all(app.window);
 
-  if (argc > 1)
+  if (argc > 1) {
+    if (argc > 2) {
+      char *reg = argv[2];
+
+      if (strcmp(reg, "ntsc") == 0) {
+        NesEmulator_force_region(app.emulator, NTSC);
+        app.region_override = 1;
+      } else if (strcmp(reg, "pal") == 0) {
+        NesEmulator_force_region(app.emulator, PAL);
+        app.region_override = 2;
+      } else if (strcmp(reg, "dendy") == 0) {
+        NesEmulator_force_region(app.emulator, DENDY);
+        app.region_override = 3;
+      }
+    }
+
     load_rom_path(argv[1]);
+  }
 
   gtk_main();
-
   return 0;
 }
