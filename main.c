@@ -17,11 +17,7 @@
 #define AUDIO_CAPACITY 32768u
 #define AUDIO_MASK (AUDIO_CAPACITY - 1u)
 
-typedef enum {
-  SCALE_MODE_4_3,
-  SCALE_MODE_FIT,
-  SCALE_MODE_INTEGER
-} ScaleMode;
+typedef enum { SCALE_MODE_4_3, SCALE_MODE_FIT, SCALE_MODE_INTEGER } ScaleMode;
 
 typedef struct {
   GtkWidget        *window;
@@ -31,6 +27,7 @@ typedef struct {
   GtkWidget        *fullscreen_item;
   GtkWidget        *scale_combo;
   GtkWidget        *blur_check;
+  GtkWidget        *crt_check;
   GtkWidget        *region_combo;
   GtkWidget        *volume_scale;
   GtkWidget        *mute_check;
@@ -43,6 +40,7 @@ typedef struct {
   GMutex            frame_mutex;
   GMutex            core_mutex;
   guint32           frame[FRAME_PIXELS];
+  guint32           crt_frame[FRAME_PIXELS];
   float             audio[AUDIO_CAPACITY];
   atomic_uint       audio_read;
   atomic_uint       audio_write;
@@ -61,6 +59,7 @@ typedef struct {
   gint64            frame_period_us;
   ScaleMode         scale_mode;
   gboolean          smooth_filter;
+  gboolean          crt_filter;
   gboolean          fullscreen;
   gboolean          closing;
   char             *rom_path;
@@ -284,6 +283,95 @@ static gpointer emulation_worker(gpointer data) {
   return NULL;
 }
 
+static guint32 sample_crt_pixel(const guint32 *source, double x, double y) {
+  if (x < 0.0 || y < 0.0 || x > NES_WIDTH - 1.0 || y > NES_HEIGHT - 1.0)
+    return 0xff000000u;
+
+  int     x0     = (int)floor(x);
+  int     y0     = (int)floor(y);
+  int     x1     = MIN(x0 + 1, NES_WIDTH - 1);
+  int     y1     = MIN(y0 + 1, NES_HEIGHT - 1);
+  double  fx     = x - x0;
+  double  fy     = y - y0;
+  guint32 p00    = source[y0 * NES_WIDTH + x0];
+  guint32 p10    = source[y0 * NES_WIDTH + x1];
+  guint32 p01    = source[y1 * NES_WIDTH + x0];
+  guint32 p11    = source[y1 * NES_WIDTH + x1];
+  guint32 result = 0xff000000u;
+
+  for (int shift = 0; shift <= 16; shift += 8) {
+    double  a     = (double)((p00 >> shift) & 0xffu) * (1.0 - fx) +
+                    (double)((p10 >> shift) & 0xffu) * fx;
+    double  b     = (double)((p01 >> shift) & 0xffu) * (1.0 - fx) +
+                    (double)((p11 >> shift) & 0xffu) * fx;
+    guint32 value = (guint32)CLAMP(a * (1.0 - fy) + b * fy, 0.0, 255.0);
+    result |= value << shift;
+  }
+
+  return result;
+}
+
+static void apply_crt_filter(const guint32 *source, guint32 *destination) {
+  const double distortion    = -0.075;
+  const double corner_radius = sqrt(2.0);
+  const double normalization = 1.0 + distortion * corner_radius * corner_radius;
+
+  for (int y = 0; y < NES_HEIGHT; y++) {
+    double dy = ((double)y / (NES_HEIGHT - 1)) * 2.0 - 1.0;
+
+    for (int x = 0; x < NES_WIDTH; x++) {
+      double dx = ((double)x / (NES_WIDTH - 1)) * 2.0 - 1.0;
+      double rd = sqrt(dx * dx + dy * dy);
+      double rs = rd * normalization;
+
+      for (int i = 0; i < 7; i++) {
+        double f  = rs * (1.0 + distortion * rs * rs) - rd * normalization;
+        double df = 1.0 + 3.0 * distortion * rs * rs;
+        rs -= f / df;
+      }
+
+      double  factor = rd > 0.000001 ? rs / rd : normalization;
+      double  sx     = dx * factor;
+      double  sy     = dy * factor;
+      guint32 pixel  = 0xff000000u;
+
+      if (fabs(sx) <= 1.0 && fabs(sy) <= 1.0) {
+        double source_x = (sx + 1.0) * 0.5 * (NES_WIDTH - 1);
+        double source_y = (sy + 1.0) * 0.5 * (NES_HEIGHT - 1);
+        pixel           = sample_crt_pixel(source, source_x, source_y);
+      }
+
+      double vignette = 1.0 - 0.075 * (dx * dx + dy * dy);
+      double scanline = (y & 1) ? 0.945 : 1.0;
+      double mask_r   = 0.975;
+      double mask_g   = 0.975;
+      double mask_b   = 0.975;
+
+      switch (x % 3) {
+        case 0:
+          mask_r = 1.0;
+          break;
+        case 1:
+          mask_g = 1.0;
+          break;
+        default:
+          mask_b = 1.0;
+          break;
+      }
+
+      double r = (double)((pixel >> 16) & 0xffu) * vignette * scanline * mask_r;
+      double g = (double)((pixel >> 8) & 0xffu) * vignette * scanline * mask_g;
+      double b = (double)(pixel & 0xffu) * vignette * scanline * mask_b;
+      guint32 red   = (guint32)CLAMP(r, 0.0, 255.0);
+      guint32 green = (guint32)CLAMP(g, 0.0, 255.0);
+      guint32 blue  = (guint32)CLAMP(b, 0.0, 255.0);
+
+      destination[y * NES_WIDTH + x] =
+        0xff000000u | (red << 16) | (green << 8) | blue;
+    }
+  }
+}
+
 static gboolean draw_frame(GtkWidget *widget, cairo_t *cr, gpointer data) {
   (void)data;
   int width  = gtk_widget_get_allocated_width(widget);
@@ -320,15 +408,20 @@ static gboolean draw_frame(GtkWidget *widget, cairo_t *cr, gpointer data) {
     scale_y     = scale;
   }
 
-  double x           = (width - draw_width) / 2.0;
-  double y           = (height - draw_height) / 2.0;
+  double x = (width - draw_width) / 2.0;
+  double y = (height - draw_height) / 2.0;
 
   cairo_set_source_rgb(cr, 0.035, 0.039, 0.055);
   cairo_paint(cr);
 
   g_mutex_lock(&app.frame_mutex);
+  const guint32 *display_frame = app.frame;
+  if (app.crt_filter) {
+    apply_crt_filter(app.frame, app.crt_frame);
+    display_frame = app.crt_frame;
+  }
   cairo_surface_t *surface = cairo_image_surface_create_for_data(
-    (unsigned char *)app.frame,
+    (unsigned char *)display_frame,
     CAIRO_FORMAT_ARGB32,
     NES_WIDTH,
     NES_HEIGHT,
@@ -341,7 +434,8 @@ static gboolean draw_frame(GtkWidget *widget, cairo_t *cr, gpointer data) {
   cairo_set_source_surface(cr, surface, 0, 0);
   cairo_pattern_set_filter(
     cairo_get_source(cr),
-    app.smooth_filter ? CAIRO_FILTER_BILINEAR : CAIRO_FILTER_NEAREST
+    (app.crt_filter || app.smooth_filter) ? CAIRO_FILTER_BILINEAR
+                                          : CAIRO_FILTER_NEAREST
   );
   cairo_rectangle(cr, 0, 0, NES_WIDTH, NES_HEIGHT);
   cairo_fill(cr);
@@ -738,8 +832,29 @@ static void mute_toggled(GtkToggleButton *button, gpointer data) {
 
 static void scale_changed(GtkComboBox *combo, gpointer data) {
   (void)data;
-  app.scale_mode = (ScaleMode)gtk_combo_box_get_active(combo);
-  gtk_widget_queue_draw(app.drawing_area);
+  if (app.crt_filter) {
+    app.scale_mode = SCALE_MODE_4_3;
+    if (gtk_combo_box_get_active(combo) != SCALE_MODE_4_3)
+      gtk_combo_box_set_active(combo, SCALE_MODE_4_3);
+  } else {
+    app.scale_mode = (ScaleMode)gtk_combo_box_get_active(combo);
+  }
+  if (app.drawing_area)
+    gtk_widget_queue_draw(app.drawing_area);
+}
+
+static void crt_toggled(GtkToggleButton *button, gpointer data) {
+  (void)data;
+  app.crt_filter = gtk_toggle_button_get_active(button);
+  if (app.crt_filter) {
+    app.scale_mode = SCALE_MODE_4_3;
+    if (app.scale_combo)
+      gtk_combo_box_set_active(GTK_COMBO_BOX(app.scale_combo), SCALE_MODE_4_3);
+  }
+  if (app.scale_combo)
+    gtk_widget_set_sensitive(app.scale_combo, !app.crt_filter);
+  if (app.drawing_area)
+    gtk_widget_queue_draw(app.drawing_area);
 }
 
 static void blur_toggled(GtkToggleButton *button, gpointer data) {
@@ -848,9 +963,7 @@ static GtkWidget *build_settings_dialog(void) {
   gtk_combo_box_text_append_text(
     GTK_COMBO_BOX_TEXT(app.scale_combo), "Integer scaling"
   );
-  gtk_combo_box_set_active(
-    GTK_COMBO_BOX(app.scale_combo), app.scale_mode
-  );
+  gtk_combo_box_set_active(GTK_COMBO_BOX(app.scale_combo), app.scale_mode);
   g_signal_connect(app.scale_combo, "changed", G_CALLBACK(scale_changed), NULL);
   gtk_grid_attach(GTK_GRID(video), scale_label, 0, 0, 1, 1);
   gtk_grid_attach(GTK_GRID(video), app.scale_combo, 1, 0, 1, 1);
@@ -862,6 +975,14 @@ static GtkWidget *build_settings_dialog(void) {
   );
   g_signal_connect(app.blur_check, "toggled", G_CALLBACK(blur_toggled), NULL);
   gtk_grid_attach(GTK_GRID(video), app.blur_check, 1, 1, 1, 1);
+
+  app.crt_check = gtk_check_button_new_with_label("CRT Filter (4:3 display)");
+  gtk_toggle_button_set_active(
+    GTK_TOGGLE_BUTTON(app.crt_check), app.crt_filter
+  );
+  g_signal_connect(app.crt_check, "toggled", G_CALLBACK(crt_toggled), NULL);
+  gtk_grid_attach(GTK_GRID(video), app.crt_check, 1, 2, 1, 1);
+  gtk_widget_set_sensitive(app.scale_combo, !app.crt_filter);
 
   GtkWidget *region_label = gtk_label_new("Region override");
   gtk_widget_set_halign(region_label, GTK_ALIGN_START);
@@ -878,8 +999,8 @@ static GtkWidget *build_settings_dialog(void) {
   g_signal_connect(
     app.region_combo, "changed", G_CALLBACK(region_changed), NULL
   );
-  gtk_grid_attach(GTK_GRID(video), region_label, 0, 2, 1, 1);
-  gtk_grid_attach(GTK_GRID(video), app.region_combo, 1, 2, 1, 1);
+  gtk_grid_attach(GTK_GRID(video), region_label, 0, 3, 1, 1);
+  gtk_grid_attach(GTK_GRID(video), app.region_combo, 1, 3, 1, 1);
 
   gtk_notebook_append_page(
     GTK_NOTEBOOK(notebook), video, gtk_label_new("Video")
@@ -989,6 +1110,7 @@ static void show_settings(GtkWidget *widget, gpointer data) {
   app.volume_scale = NULL;
   app.mute_check   = NULL;
   app.blur_check   = NULL;
+  app.crt_check    = NULL;
 }
 
 static gboolean
