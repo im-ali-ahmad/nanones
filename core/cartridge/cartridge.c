@@ -267,9 +267,9 @@ NesCartridge *NesCartridge_build(Memory rom_data, const char **error) {
   cart->mapper_id    = mapper_id;
   cart->submapper_id = submapper_id;
 
-  cart->mirror = mirror;
+  cart->mirror         = mirror;
   cart->initial_mirror = mirror;
-  cart->region = region;
+  cart->region         = region;
 
   offset = HEADER_SIZE;
 
@@ -345,7 +345,7 @@ bool NesCartridge_reset_mapper(NesCartridge *cartridge) {
   }
 
   NesMirroring current_mirror = cartridge->mirror;
-  cartridge->mirror = cartridge->initial_mirror;
+  cartridge->mirror           = cartridge->initial_mirror;
 
   struct Mapper *mapper = Mapper_new(cartridge, NULL);
   if (!mapper) {

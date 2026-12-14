@@ -8,7 +8,7 @@ static const u8 powerup_palette[32] = {
   0x00, 0x14, 0x08, 0x3A, 0x00, 0x02, 0x00, 0x20, 0x2C, 0x08,
 };
 
-static void read_cpu(GlobalMemory *m, u16 addr, u8 *val) {
+static void read_cpu_bus(GlobalMemory *m, u16 addr, u8 *val) {
   if (addr <= 0x1FFF) {
     *val = m->cpu_ram[addr & 0x7FF];
   } else if (addr <= 0x3FFF) {
@@ -45,8 +45,8 @@ static void write_cpu(GlobalMemory *m, u16 addr, const u8 val) {
   } else if (addr <= 0x4013) {
     NesAPU_write_register(m->apu, addr - 0x4000, val);
   } else if (addr == 0x4014) {
-    m->cpu->oamdma_pending = true;
-    m->cpu->oamdma_addr    = val << 8;
+    m->oamdma_pending = true;
+    m->oamdma_addr    = val << 8;
   } else if (addr == 0x4015) {
     NesAPU_write_status(m->apu, val);
   } else if (addr == 0x4016) {
@@ -62,6 +62,125 @@ static void write_cpu(GlobalMemory *m, u16 addr, const u8 val) {
   } else if (addr >= 0x4020) {
     Cartridge_write_cpu(m->cartridge, addr, val);
   }
+}
+
+void GlobalMemory_reset_dma(GlobalMemory *m) {
+  if (!m) {
+    return;
+  }
+
+  m->oamdma_pending = false;
+  m->oamdma_active  = false;
+  m->oamdma_addr    = 0;
+  m->oamdma_index   = 0;
+  m->oamdma_latch   = 0;
+
+  m->dmcdma_pending = false;
+  m->dmcdma_active  = false;
+  m->dmcdma_ready   = false;
+  m->dmcdma_addr    = 0;
+  m->dmcdma_val     = 0;
+
+  if (m->cpu) {
+    m->cpu->halted = false;
+  }
+}
+
+static inline u8 dma_read_cycle(GlobalMemory *m, u16 addr) {
+  read_cpu_bus(m, addr, &m->cpu->last_bus);
+  NesCPU_clock_cycle(m->cpu);
+  return m->cpu->last_bus;
+}
+
+static inline void dma_write_cycle(GlobalMemory *m, u16 addr, u8 val) {
+  write_cpu(m, addr, val);
+  NesCPU_clock_cycle(m->cpu);
+}
+
+static inline void update_dma_halted(GlobalMemory *m) {
+  m->cpu->halted = m->oamdma_active || m->dmcdma_active;
+}
+
+static void
+finish_dmc_dma(GlobalMemory *m, u16 halt_addr, bool halt_already_done) {
+  m->dmcdma_pending       = false;
+  m->dmcdma_ready         = false;
+  m->dmcdma_active        = true;
+  m->apu->dmc.dma_pending = false;
+  update_dma_halted(m);
+
+  if (!halt_already_done) {
+    dma_read_cycle(m, halt_addr);
+  }
+
+  dma_read_cycle(m, halt_addr);
+  if (!(m->cpu->bus_cycles & 1)) {
+    dma_read_cycle(m, halt_addr);
+  }
+
+  read_cpu_bus(m, m->dmcdma_addr, &m->cpu->last_bus);
+  m->dmcdma_val   = m->cpu->last_bus;
+  m->dmcdma_ready = true;
+  NesCPU_clock_cycle(m->cpu);
+
+  m->dmcdma_active = false;
+  update_dma_halted(m);
+}
+
+static void finish_oam_dma(GlobalMemory *m, u16 halt_addr) {
+  m->oamdma_pending = false;
+  m->oamdma_active  = true;
+  m->oamdma_index   = 0;
+  update_dma_halted(m);
+
+  dma_read_cycle(m, halt_addr);
+  if (m->dmcdma_pending) {
+    finish_dmc_dma(m, halt_addr, true);
+  }
+
+  bool needs_alignment = !(m->cpu->bus_cycles & 1);
+  for (; m->oamdma_index < 256;) {
+    if (needs_alignment) {
+      if (m->dmcdma_pending) {
+        finish_dmc_dma(m, halt_addr, true);
+        needs_alignment = !(m->cpu->bus_cycles & 1);
+      } else {
+        dma_read_cycle(m, halt_addr);
+        needs_alignment = false;
+      }
+      continue;
+    }
+
+    if (m->dmcdma_pending) {
+      dma_read_cycle(m, m->oamdma_addr);
+      finish_dmc_dma(m, m->oamdma_addr, true);
+      needs_alignment = !(m->cpu->bus_cycles & 1);
+      continue;
+    }
+
+    m->oamdma_latch = dma_read_cycle(m, m->oamdma_addr);
+    dma_write_cycle(m, 0x2004, m->oamdma_latch);
+    m->oamdma_addr++;
+    m->oamdma_index++;
+  }
+
+  m->oamdma_active = false;
+  update_dma_halted(m);
+}
+
+static void service_dma(GlobalMemory *m, u16 halt_addr) {
+  if (m->oamdma_pending) {
+    finish_oam_dma(m, halt_addr);
+  }
+
+  while (m->dmcdma_pending) {
+    finish_dmc_dma(m, halt_addr, false);
+  }
+}
+
+static void read_cpu(GlobalMemory *m, u16 addr, u8 *val) {
+  service_dma(m, addr);
+  read_cpu_bus(m, addr, val);
 }
 
 static inline void tick_ppu(GlobalMemory *m) {
@@ -82,16 +201,16 @@ static inline void tick_ppu(GlobalMemory *m) {
 static void clock(GlobalMemory *m) {
   Cartridge_cpu_step(m->cartridge);
 
-  if (m->cpu->dmcdma_ready) {
-    m->apu->dmc.dma_val   = m->cpu->dmcdma_val;
+  if (m->dmcdma_ready) {
+    m->apu->dmc.dma_val   = m->dmcdma_val;
     m->apu->dmc.dma_ready = true;
-    m->cpu->dmcdma_ready  = false;
+    m->dmcdma_ready       = false;
   }
 
   NesAPU_tick(m->apu);
 
-  m->cpu->dmcdma_pending = m->apu->dmc.dma_pending;
-  m->cpu->dmcdma_addr    = m->apu->dmc.dma_addr;
+  m->dmcdma_pending = m->apu->dmc.dma_pending;
+  m->dmcdma_addr    = m->apu->dmc.dma_addr;
 
   f64 current_sample = NesAPU_generate_sample(m->apu);
   f64 remaining      = 1.0;
@@ -232,6 +351,7 @@ void GlobalMemory_load_NesCartridge(GlobalMemory *mem, NesCartridge *cart) {
 
     mem->cartridge = cart;
     NesAPU_change_region(mem->apu, cart->region);
+    GlobalMemory_reset_dma(mem);
     memset(mem->cpu_ram, 0, sizeof(mem->cpu_ram));
     memset(mem->ppu_ram, 0, sizeof(mem->ppu_ram));
     memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
@@ -271,6 +391,7 @@ bool GlobalMemory_soft_reset(GlobalMemory *mem) {
     return false;
   }
 
+  GlobalMemory_reset_dma(mem);
   NesCPU_reset(mem->cpu);
   NesAPU_soft_reset(mem->apu);
   return true;
@@ -289,19 +410,12 @@ bool GlobalMemory_hard_reset(GlobalMemory *mem) {
   memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
   memset(mem->controllers, 0, sizeof(mem->controllers));
   memset(mem->last_joy_read_step, 0, sizeof(mem->last_joy_read_step));
+  GlobalMemory_reset_dma(mem);
   if (mem->cartridge->prg.ram.content) {
-    memset(
-      mem->cartridge->prg.ram.content,
-      0,
-      mem->cartridge->prg.ram.qty
-    );
+    memset(mem->cartridge->prg.ram.content, 0, mem->cartridge->prg.ram.qty);
   }
   if (mem->cartridge->chr.ram.content) {
-    memset(
-      mem->cartridge->chr.ram.content,
-      0,
-      mem->cartridge->chr.ram.qty
-    );
+    memset(mem->cartridge->chr.ram.content, 0, mem->cartridge->chr.ram.qty);
   }
 
   NesCPU_power_on(mem->cpu);
@@ -329,6 +443,7 @@ bool GlobalMemory_unload_NesCartridge(GlobalMemory *mem) {
   memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
   memset(mem->controllers, 0, sizeof(mem->controllers));
   memset(mem->last_joy_read_step, 0, sizeof(mem->last_joy_read_step));
+  GlobalMemory_reset_dma(mem);
 
   NesCPU_power_on(mem->cpu);
   NesPPU_reset(mem->ppu);

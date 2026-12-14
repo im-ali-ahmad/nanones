@@ -29,6 +29,18 @@ typedef struct GlobalMemory {
   u8  controllers[2][3];
   u64 last_joy_read_step[2];
 
+  u16 oamdma_addr;
+  u16 oamdma_index;
+  u16 dmcdma_addr;
+  u8  dmcdma_val;
+  u8  oamdma_latch;
+
+  bool oamdma_pending : 1;
+  bool oamdma_active : 1;
+  bool dmcdma_pending : 1;
+  bool dmcdma_active : 1;
+  bool dmcdma_ready : 1;
+
   f64 audio_accum;
   f64 audio_previous_sample;
   f64 steps_per_sample;
@@ -44,6 +56,7 @@ GlobalMemory *GlobalMemory_new(
 );
 
 void GlobalMemory_load_NesCartridge(GlobalMemory *mem, NesCartridge *cart);
+void GlobalMemory_reset_dma(GlobalMemory *mem);
 bool GlobalMemory_soft_reset(GlobalMemory *mem);
 bool GlobalMemory_hard_reset(GlobalMemory *mem);
 bool GlobalMemory_unload_NesCartridge(GlobalMemory *mem);
