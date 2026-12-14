@@ -94,7 +94,7 @@ static inline void clock(NesCPU *c) {
   c->irq_line_sampled     = c->irq_line;
 }
 
-static inline void raw_write(NesCPU *c, u16 addr, const u8 val) {
+static inline void write(NesCPU *c, u16 addr, const u8 val) {
   c->write(c->memory, addr, val);
   clock(c);
 }
@@ -206,7 +206,7 @@ static void finish_oam_dma(NesCPU *c, u16 halt_addr) {
         break;
 
       case NES_CPU_OAM_DMA_PUT:
-        raw_write(c, 0x2004, c->oamdma_latch);
+        write(c, 0x2004, c->oamdma_latch);
         c->oamdma_addr++;
         c->oamdma_index++;
         c->oamdma_phase =
@@ -233,10 +233,6 @@ static u8 read(NesCPU *c, u16 addr) {
   }
 
   return raw_read(c, addr);
-}
-
-static inline void write(NesCPU *c, u16 addr, const u8 val) {
-  raw_write(c, addr, val);
 }
 
 static inline void push(NesCPU *c, const u8 val) {
