@@ -65,6 +65,7 @@ typedef struct {
   char             *rom_path;
   guint             keymap[2][8];
   int               region_override;
+  gint64            status_until;
 } App;
 
 static App app;
@@ -165,8 +166,10 @@ static void quit_app(GtkWidget *widget, gpointer data) {
 }
 
 static void set_status(const char *message) {
-  if (app.status)
+  if (app.status) {
     gtk_label_set_text(GTK_LABEL(app.status), message);
+    app.status_until = g_get_monotonic_time() + 3 * G_USEC_PER_SEC;
+  }
 }
 
 static void audio_push(f64 sample) {
@@ -459,6 +462,9 @@ static gboolean update_status(gpointer data) {
   if (!app.emulator || !atomic_load(&app.loaded))
     return G_SOURCE_CONTINUE;
 
+  if (g_get_monotonic_time() < app.status_until)
+    return G_SOURCE_CONTINUE;
+
   gint64 now     = g_get_monotonic_time();
   gint64 elapsed = now - app.fps_started;
   if (elapsed >= G_USEC_PER_SEC) {
@@ -480,7 +486,7 @@ static gboolean update_status(gpointer data) {
     mapper,
     atomic_load(&app.paused) ? "Paused" : "Running"
   );
-  set_status(text);
+  gtk_label_set_text(GTK_LABEL(app.status), text);
   return G_SOURCE_CONTINUE;
 }
 
@@ -1508,12 +1514,154 @@ static gboolean initialize_audio(void) {
 }
 
 int main(int argc, char **argv) {
-  gtk_init(&argc, &argv);
+  const char *rom_path        = NULL;
+  int         region_override = 0;
+  int         volume          = 100;
+  gboolean    crt_filter      = FALSE;
+  gboolean    region_given    = FALSE;
+  gboolean    volume_given    = FALSE;
+  gboolean    rom_given       = FALSE;
+  gboolean    options_enabled = TRUE;
+
+  for (int i = 1; i < argc; i++) {
+    const char *arg = argv[i];
+
+    if (options_enabled && strcmp(arg, "--") == 0) {
+      options_enabled = FALSE;
+      continue;
+    }
+
+    if (options_enabled && strcmp(arg, "--help") == 0) {
+      g_print(
+        "Usage: %s [ROM] [OPTIONS]\n"
+        "\n"
+        "Options:\n"
+        "  --region <ntsc|pal|dendy>  Force video region\n"
+        "  --crt                      Enable CRT filter (4:3)\n"
+        "  --volume <0-150>           Set audio volume percentage\n"
+        "  --help                     Show this help message\n"
+        "\n"
+        "Examples:\n"
+        "  %s game.nes\n"
+        "  %s game.nes --region pal\n"
+        "  %s game.nes --crt --volume 120\n"
+        "  %s game.nes --volume 150 --region ntsc --crt\n",
+        argv[0],
+        argv[0],
+        argv[0],
+        argv[0],
+        argv[0]
+      );
+      return 0;
+    }
+
+    if (
+      options_enabled &&
+      (strcmp(arg, "--region") == 0 || g_str_has_prefix(arg, "--region="))
+    ) {
+      if (region_given) {
+        g_printerr("Error: --region specified more than once\n");
+        return 2;
+      }
+
+      const char *value;
+
+      if (arg[8] == '=') {
+        value = arg + 9;
+      } else {
+        if (++i >= argc) {
+          g_printerr("Error: --region requires a value\n");
+          return 2;
+        }
+        value = argv[i];
+      }
+
+      if (strcmp(value, "ntsc") == 0) {
+        region_override = 1;
+      } else if (strcmp(value, "pal") == 0) {
+        region_override = 2;
+      } else if (strcmp(value, "dendy") == 0) {
+        region_override = 3;
+      } else {
+        g_printerr(
+          "Error: invalid region '%s'. Expected ntsc, pal or dendy\n", value
+        );
+        return 2;
+      }
+
+      region_given = TRUE;
+      continue;
+    }
+
+    if (
+      options_enabled &&
+      (strcmp(arg, "--volume") == 0 || g_str_has_prefix(arg, "--volume="))
+    ) {
+      if (volume_given) {
+        g_printerr("Error: --volume specified more than once\n");
+        return 2;
+      }
+
+      const char *value;
+
+      if (arg[8] == '=') {
+        value = arg + 9;
+      } else {
+        if (++i >= argc) {
+          g_printerr("Error: --volume requires a value\n");
+          return 2;
+        }
+        value = argv[i];
+      }
+
+      char  *end    = NULL;
+      gint64 parsed = g_ascii_strtoll(value, &end, 10);
+
+      if (!value[0] || !end || *end != '\0' || parsed < 0 || parsed > 150) {
+        g_printerr(
+          "Error: invalid volume '%s'. Expected an integer from 0 to 150\n",
+          value
+        );
+        return 2;
+      }
+
+      volume       = (int)parsed;
+      volume_given = TRUE;
+      continue;
+    }
+
+    if (options_enabled && strcmp(arg, "--crt") == 0) {
+      if (crt_filter) {
+        g_printerr("Error: --crt specified more than once\n");
+        return 2;
+      }
+
+      crt_filter = TRUE;
+      continue;
+    }
+
+    if (options_enabled && arg[0] == '-') {
+      g_printerr("Error: unknown option '%s'\n", arg);
+      return 2;
+    }
+
+    if (rom_given) {
+      g_printerr("Error: multiple ROM files specified\n");
+      return 2;
+    }
+
+    rom_path  = arg;
+    rom_given = TRUE;
+  }
+
+  gtk_init(NULL, NULL);
 
   memset(&app, 0, sizeof(app));
   g_mutex_init(&app.frame_mutex);
   g_mutex_init(&app.core_mutex);
+
   load_keymap();
+
   atomic_init(&app.frame_count, 0);
   atomic_init(&app.audio_read, 0);
   atomic_init(&app.audio_write, 0);
@@ -1521,8 +1669,11 @@ int main(int argc, char **argv) {
   atomic_init(&app.paused, false);
   atomic_init(&app.loaded, false);
   atomic_init(&app.muted, false);
-  atomic_init(&app.volume_milli, 1000);
-  app.scale_mode = SCALE_MODE_4_3;
+  atomic_init(&app.volume_milli, volume * 10);
+
+  app.scale_mode      = SCALE_MODE_4_3;
+  app.region_override = region_override;
+  app.crt_filter      = crt_filter;
 
   apply_css();
 
@@ -1534,45 +1685,36 @@ int main(int argc, char **argv) {
       GTK_BUTTONS_CLOSE,
       "Could not initialize audio output. Check your SDL2 audio configuration."
     );
+
     gtk_dialog_run(GTK_DIALOG(message));
     gtk_widget_destroy(message);
+
     g_mutex_clear(&app.frame_mutex);
     g_mutex_clear(&app.core_mutex);
     SDL_Quit();
+
     return 1;
   }
 
   app.emulator = NesEmulator_new(AUDIO_RATE, on_audio, on_frame);
+
   if (!app.emulator) {
     g_printerr("Could not create NES emulator instance\n");
+
     SDL_CloseAudioDevice(app.audio_device);
     SDL_Quit();
+
     g_mutex_clear(&app.frame_mutex);
     g_mutex_clear(&app.core_mutex);
+
     return 1;
   }
 
   create_window();
   gtk_widget_show_all(app.window);
 
-  if (argc > 1) {
-    if (argc > 2) {
-      char *reg = argv[2];
-
-      if (strcmp(reg, "ntsc") == 0) {
-        NesEmulator_force_region(app.emulator, NTSC);
-        app.region_override = 1;
-      } else if (strcmp(reg, "pal") == 0) {
-        NesEmulator_force_region(app.emulator, PAL);
-        app.region_override = 2;
-      } else if (strcmp(reg, "dendy") == 0) {
-        NesEmulator_force_region(app.emulator, DENDY);
-        app.region_override = 3;
-      }
-    }
-
-    load_rom_path(argv[1]);
-  }
+  if (rom_path)
+    load_rom_path(rom_path);
 
   gtk_main();
   return 0;
