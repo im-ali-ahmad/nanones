@@ -437,8 +437,7 @@ static gboolean draw_frame(GtkWidget *widget, cairo_t *cr, gpointer data) {
   cairo_set_source_surface(cr, surface, 0, 0);
   cairo_pattern_set_filter(
     cairo_get_source(cr),
-    (app.crt_filter || app.smooth_filter) ? CAIRO_FILTER_BILINEAR
-                                          : CAIRO_FILTER_NEAREST
+    app.smooth_filter ? CAIRO_FILTER_BILINEAR : CAIRO_FILTER_NEAREST
   );
   cairo_rectangle(cr, 0, 0, NES_WIDTH, NES_HEIGHT);
   cairo_fill(cr);
