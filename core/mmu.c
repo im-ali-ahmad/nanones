@@ -75,12 +75,6 @@ void GlobalMemory_reset_dma(GlobalMemory *m) {
   m->oamdma_index   = 0;
   m->oamdma_latch   = 0;
 
-  m->dmcdma_pending = false;
-  m->dmcdma_active  = false;
-  m->dmcdma_ready   = false;
-  m->dmcdma_addr    = 0;
-  m->dmcdma_val     = 0;
-
   if (m->cpu) {
     m->cpu->halted = false;
   }
@@ -98,15 +92,14 @@ static inline void dma_write_cycle(GlobalMemory *m, u16 addr, u8 val) {
 }
 
 static inline void update_dma_halted(GlobalMemory *m) {
-  m->cpu->halted = m->oamdma_active || m->dmcdma_active;
+  m->cpu->halted = m->oamdma_active || m->apu->dmc.dma_active;
 }
 
 static void
 finish_dmc_dma(GlobalMemory *m, u16 halt_addr, bool halt_already_done) {
-  m->dmcdma_pending       = false;
-  m->dmcdma_ready         = false;
-  m->dmcdma_active        = true;
   m->apu->dmc.dma_pending = false;
+  m->apu->dmc.dma_ready   = false;
+  m->apu->dmc.dma_active  = true;
   update_dma_halted(m);
 
   if (!halt_already_done) {
@@ -118,12 +111,12 @@ finish_dmc_dma(GlobalMemory *m, u16 halt_addr, bool halt_already_done) {
     dma_read_cycle(m, halt_addr);
   }
 
-  read_cpu_bus(m, m->dmcdma_addr, &m->cpu->last_bus);
-  m->dmcdma_val   = m->cpu->last_bus;
-  m->dmcdma_ready = true;
+  read_cpu_bus(m, m->apu->dmc.dma_addr, &m->cpu->last_bus);
+  m->apu->dmc.dma_val   = m->cpu->last_bus;
+  m->apu->dmc.dma_ready = true;
   NesCPU_clock_cycle(m->cpu);
 
-  m->dmcdma_active = false;
+  m->apu->dmc.dma_active = false;
   update_dma_halted(m);
 }
 
@@ -134,14 +127,14 @@ static void finish_oam_dma(GlobalMemory *m, u16 halt_addr) {
   update_dma_halted(m);
 
   dma_read_cycle(m, halt_addr);
-  if (m->dmcdma_pending) {
+  if (m->apu->dmc.dma_pending) {
     finish_dmc_dma(m, halt_addr, true);
   }
 
   bool needs_alignment = !(m->cpu->bus_cycles & 1);
   for (; m->oamdma_index < 256;) {
     if (needs_alignment) {
-      if (m->dmcdma_pending) {
+      if (m->apu->dmc.dma_pending) {
         finish_dmc_dma(m, halt_addr, true);
         needs_alignment = !(m->cpu->bus_cycles & 1);
       } else {
@@ -151,7 +144,7 @@ static void finish_oam_dma(GlobalMemory *m, u16 halt_addr) {
       continue;
     }
 
-    if (m->dmcdma_pending) {
+    if (m->apu->dmc.dma_pending) {
       dma_read_cycle(m, m->oamdma_addr);
       finish_dmc_dma(m, m->oamdma_addr, true);
       needs_alignment = !(m->cpu->bus_cycles & 1);
@@ -173,7 +166,7 @@ static void service_dma(GlobalMemory *m, u16 halt_addr) {
     finish_oam_dma(m, halt_addr);
   }
 
-  while (m->dmcdma_pending) {
+  while (m->apu->dmc.dma_pending) {
     finish_dmc_dma(m, halt_addr, false);
   }
 }
@@ -200,17 +193,7 @@ static inline void tick_ppu(GlobalMemory *m) {
 
 static void clock(GlobalMemory *m) {
   Cartridge_cpu_step(m->cartridge);
-
-  if (m->dmcdma_ready) {
-    m->apu->dmc.dma_val   = m->dmcdma_val;
-    m->apu->dmc.dma_ready = true;
-    m->dmcdma_ready       = false;
-  }
-
   NesAPU_tick(m->apu);
-
-  m->dmcdma_pending = m->apu->dmc.dma_pending;
-  m->dmcdma_addr    = m->apu->dmc.dma_addr;
 
   f64 current_sample = NesAPU_generate_sample(m->apu);
   f64 remaining      = 1.0;

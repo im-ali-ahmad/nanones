@@ -29,23 +29,20 @@ typedef struct GlobalMemory {
   u8  controllers[2][3];
   u64 last_joy_read_step[2];
 
-  u16 oamdma_addr;
-  u16 oamdma_index;
-  u16 dmcdma_addr;
-  u8  dmcdma_val;
-  u8  oamdma_latch;
-
-  bool oamdma_pending : 1;
-  bool oamdma_active : 1;
-  bool dmcdma_pending : 1;
-  bool dmcdma_active : 1;
-  bool dmcdma_ready : 1;
-
   f64 audio_accum;
   f64 audio_previous_sample;
   f64 steps_per_sample;
+
+  u16 oamdma_addr;
+  u16 oamdma_index;
+
   u16 audio_rate;
-  u8  ppu_bursts;
+
+  u8 oamdma_latch;
+  u8 ppu_bursts;
+
+  bool oamdma_pending : 1;
+  bool oamdma_active : 1;
 } GlobalMemory;
 
 GlobalMemory *GlobalMemory_new(
