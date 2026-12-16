@@ -2,12 +2,15 @@
 #include <glib/gstdio.h>
 #include <gtk/gtk.h>
 #include <math.h>
-#include <nes/emulator.h>
+#include <nanones/emulator.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define NES_EMULATOR_APP_VERSION "26.1.0"
+#define NES_EMULATOR_APP_NAME "nanoNES-GTK"
 
 #define NES_WIDTH 256
 #define NES_HEIGHT 240
@@ -1066,7 +1069,7 @@ static GtkWidget *build_settings_dialog(void) {
   GtkWidget *about = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
   gtk_container_set_border_width(GTK_CONTAINER(about), 18);
   GtkWidget *about_text = gtk_label_new(
-    "<span size='xx-large' weight='bold'>NES Emulator</span>\n"
+    "<span size='xx-large' weight='bold'>nanoNES</span>\n"
     "<span size='small' foreground='#aab3c7'>"
     "A native Nintendo Entertainment System emulator"
     "</span>\n\n"
@@ -1532,6 +1535,8 @@ int main(int argc, char **argv) {
 
     if (options_enabled && strcmp(arg, "--help") == 0) {
       g_print(
+        "%s  - %s\n"
+        "%s - %s\n\n"
         "Usage: %s [ROM] [OPTIONS]\n"
         "\n"
         "Options:\n"
@@ -1545,6 +1550,10 @@ int main(int argc, char **argv) {
         "  %s game.nes --region pal\n"
         "  %s game.nes --crt --volume 120\n"
         "  %s game.nes --volume 150 --region ntsc --crt\n",
+        NES_EMULATOR_APP_NAME,
+        NES_EMULATOR_APP_VERSION,
+        NES_EMULATOR_CORE_NAME,
+        NES_EMULATOR_CORE_VERSION,
         argv[0],
         argv[0],
         argv[0],

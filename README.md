@@ -1,4 +1,6 @@
-# NES Emulator
+<img src="assets/icon.png" alt="Icon" width="256" height="256" />
+
+# nanoNES Emulator
 
 A desktop NES emulator with a GTK 3 interface, a C/C++ emulation core,
 and SDL2 audio.
@@ -57,7 +59,7 @@ script installs system-wide under `/usr/local` and uses `sudo`.
 Launch the application:
 
 ```sh
-nes
+nanones
 ```
 
 Choose **File → Open ROM** or click **Open ROM**, then select a `.nes` file.
@@ -77,7 +79,7 @@ Instructions comming soon...
 Applications can use the installed C API with:
 
 ```c
-#include <nes/emulator.h>
+#include <nanones/emulator.h>
 ```
 
 Create an instance with `NesEmulator_new(audio_rate, on_audio, on_frame)`, then

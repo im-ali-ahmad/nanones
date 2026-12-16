@@ -3,6 +3,9 @@
 
 #include "core/types.h"
 
+#define NES_EMULATOR_CORE_VERSION "0.1.0"
+#define NES_EMULATOR_CORE_NAME "nanoNES_core"
+
 typedef u32 framebuffer[61440];
 
 typedef void OnFrameReady(framebuffer buffer);
