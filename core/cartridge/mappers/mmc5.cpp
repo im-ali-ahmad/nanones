@@ -316,8 +316,8 @@ public:
       if (addr >= 0x5C00) {
         if (exram_mode == 2) {
           exram[addr & 0x03FF] = val;
-        } else if (exram_mode == 0 || exram_mode == 1) {
-          exram[addr & 0x03FF] = in_frame ? val : 0x00;
+        } else if ((exram_mode == 0 || exram_mode == 1) && !in_frame) {
+          exram[addr & 0x03FF] = val;
         }
 
         return;
