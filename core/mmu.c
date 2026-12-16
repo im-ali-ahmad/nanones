@@ -293,7 +293,7 @@ static void write_ppu(GlobalMemory *m, u16 addr, const u8 val) {
 
 GlobalMemory *GlobalMemory_new(
   struct MainEmulator *emu,
-  u16                  audio_rate,
+  u32                  audio_rate,
   AudioCallback        on_audio_ready,
   FrameCallback        on_frame_ready
 ) {

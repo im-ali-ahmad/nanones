@@ -39,10 +39,12 @@ typedef struct MainEmulator {
 } NesEmulator;
 
 NesEmulator *NesEmulator_new(
-  u16           audio_sample_rate,
+  u32           audio_sample_rate,
   OnAudioReady *on_audio_ready,
   OnFrameReady *on_frame_ready
 );
+
+void NesEmulator_change_audio_rate(NesEmulator *emulator, u32 rate);
 
 void NesEmulator_load_game_file(
   NesEmulator *emulator, char *filename, const char **error

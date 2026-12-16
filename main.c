@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define NES_EMULATOR_APP_VERSION "26.1.0"
+#define NES_EMULATOR_APP_VERSION "26.1.1"
 #define NES_EMULATOR_APP_NAME "nanoNES-GTK"
 
 #define NES_WIDTH 256
@@ -23,52 +23,54 @@
 typedef enum { SCALE_MODE_4_3, SCALE_MODE_FIT, SCALE_MODE_INTEGER } ScaleMode;
 
 typedef struct {
-  GtkWidget        *window;
-  GtkWidget        *drawing_area;
-  GtkWidget        *status;
-  GtkWidget        *pause_item;
-  GtkWidget        *fullscreen_item;
-  GtkWidget        *scale_combo;
-  GtkWidget        *blur_check;
-  GtkWidget        *crt_check;
-  GtkWidget        *region_combo;
-  GtkWidget        *volume_scale;
-  GtkWidget        *mute_check;
-  GtkWidget        *rom_label;
-  GtkWidget        *fps_label;
-  GtkWidget        *mapper_label;
-  GtkWidget        *region_label;
-  NesEmulator      *emulator;
-  SDL_AudioDeviceID audio_device;
-  GMutex            frame_mutex;
-  GMutex            core_mutex;
-  guint32           frame[FRAME_PIXELS];
-  guint32           crt_frame[FRAME_PIXELS];
-  float             audio[AUDIO_CAPACITY];
-  atomic_uint       audio_read;
-  atomic_uint       audio_write;
-  atomic_bool       running;
-  atomic_bool       paused;
-  atomic_bool       loaded;
-  atomic_bool       muted;
-  atomic_int        volume_milli;
-  GThread          *emulation_thread;
-  guint             draw_timer;
-  guint             status_timer;
-  atomic_uint       frame_count;
-  double            measured_fps;
-  gint64            fps_started;
-  gint64            frame_deadline;
-  gint64            frame_period_us;
-  ScaleMode         scale_mode;
-  gboolean          smooth_filter;
-  gboolean          crt_filter;
-  gboolean          fullscreen;
-  gboolean          closing;
-  char             *rom_path;
-  guint             keymap[2][8];
-  int               region_override;
-  gint64            status_until;
+  GtkWidget          *window;
+  GtkWidget          *drawing_area;
+  GtkWidget          *status;
+  GtkWidget          *pause_item;
+  GtkWidget          *speed_items[6];
+  GtkWidget          *fullscreen_item;
+  GtkWidget          *scale_combo;
+  GtkWidget          *blur_check;
+  GtkWidget          *crt_check;
+  GtkWidget          *region_combo;
+  GtkWidget          *volume_scale;
+  GtkWidget          *mute_check;
+  GtkWidget          *rom_label;
+  GtkWidget          *fps_label;
+  GtkWidget          *mapper_label;
+  GtkWidget          *region_label;
+  NesEmulator        *emulator;
+  SDL_AudioDeviceID   audio_device;
+  GMutex              frame_mutex;
+  GMutex              core_mutex;
+  guint32             frame[FRAME_PIXELS];
+  guint32             crt_frame[FRAME_PIXELS];
+  float               audio[AUDIO_CAPACITY];
+  atomic_uint         audio_read;
+  atomic_uint         audio_write;
+  atomic_bool         running;
+  atomic_bool         paused;
+  atomic_bool         loaded;
+  atomic_bool         muted;
+  atomic_int          volume_milli;
+  GThread            *emulation_thread;
+  guint               draw_timer;
+  guint               status_timer;
+  atomic_uint         frame_count;
+  double              measured_fps;
+  gint64              fps_started;
+  gint64              frame_deadline;
+  atomic_int_fast64_t frame_period_us;
+  atomic_int          speed_tenths;
+  ScaleMode           scale_mode;
+  gboolean            smooth_filter;
+  gboolean            crt_filter;
+  gboolean            fullscreen;
+  gboolean            closing;
+  char               *rom_path;
+  guint               keymap[2][8];
+  int                 region_override;
+  gint64              status_until;
 } App;
 
 static App app;
@@ -91,6 +93,9 @@ static const guint default_keymap[2][8] = {
    GDK_KEY_v,    GDK_KEY_c,
    GDK_KEY_b    }
 };
+
+static const int   speed_values_tenths[5] = {5, 10, 20, 30, 40};
+static const char *speed_labels[5] = {"0.5×", "1×", "2×", "3×", "4×"};
 
 static const char *key_name(guint key) {
   const char *name = gdk_keyval_name(key);
@@ -225,17 +230,19 @@ static void audio_callback(void *userdata, Uint8 *stream, int length) {
 }
 
 static void pace_frame(void) {
-  if (app.frame_period_us <= 0)
+  gint64 period =
+    atomic_load_explicit(&app.frame_period_us, memory_order_relaxed);
+  if (period <= 0)
     return;
 
   gint64 now = g_get_monotonic_time();
   if (app.frame_deadline == 0)
-    app.frame_deadline = now + app.frame_period_us;
+    app.frame_deadline = now + period;
   else
-    app.frame_deadline += app.frame_period_us;
+    app.frame_deadline += period;
 
-  if (now > app.frame_deadline + app.frame_period_us * 2)
-    app.frame_deadline = now + app.frame_period_us;
+  if (now > app.frame_deadline + period * 2)
+    app.frame_deadline = now + period;
 
   while (atomic_load_explicit(&app.running, memory_order_relaxed) &&
          !atomic_load_explicit(&app.paused, memory_order_relaxed)) {
@@ -480,11 +487,14 @@ static gboolean update_status(gpointer data) {
   g_mutex_lock(&app.core_mutex);
   unsigned mapper = NesEmulator_get_current_mapper(app.emulator);
   g_mutex_unlock(&app.core_mutex);
+  double speed =
+    atomic_load_explicit(&app.speed_tenths, memory_order_relaxed) / 10.0;
   snprintf(
     text,
     sizeof(text),
-    "%.2f FPS  |  Mapper %03X  |  %s",
+    "%.2f FPS  |  %.1f×  |  Mapper %03X  |  %s",
     app.measured_fps,
+    speed,
     mapper,
     atomic_load(&app.paused) ? "Paused" : "Running"
   );
@@ -499,6 +509,64 @@ static void clear_audio_queue(void) {
   atomic_store_explicit(&app.audio_read, write, memory_order_release);
   if (app.audio_device)
     SDL_UnlockAudioDevice(app.audio_device);
+}
+
+static gboolean is_supported_speed(int speed_tenths) {
+  for (guint i = 0; i < G_N_ELEMENTS(speed_values_tenths); i++)
+    if (speed_values_tenths[i] == speed_tenths)
+      return TRUE;
+  return FALSE;
+}
+
+static u32 audio_rate_for_speed(int speed_tenths) {
+  return (u32)((AUDIO_RATE * 10 + speed_tenths / 2) / speed_tenths);
+}
+
+static void set_speed(int speed_tenths) {
+  if (!is_supported_speed(speed_tenths))
+    return;
+
+  int current = atomic_load_explicit(&app.speed_tenths, memory_order_relaxed);
+  if (current == speed_tenths)
+    return;
+
+  gboolean was_paused =
+    atomic_exchange_explicit(&app.paused, TRUE, memory_order_acq_rel);
+
+  g_mutex_lock(&app.core_mutex);
+  if (app.emulator)
+    NesEmulator_change_audio_rate(
+      app.emulator, audio_rate_for_speed(speed_tenths)
+    );
+
+  atomic_store_explicit(&app.speed_tenths, speed_tenths, memory_order_relaxed);
+
+  if (app.emulator && atomic_load_explicit(&app.loaded, memory_order_relaxed)) {
+    gint64 period =
+      (gint64)(10000000.0 / (app.emulator->FRAME_RATE * (double)speed_tenths));
+    atomic_store_explicit(
+      &app.frame_period_us, MAX(period, 1), memory_order_relaxed
+    );
+  } else {
+    atomic_store_explicit(&app.frame_period_us, 0, memory_order_relaxed);
+  }
+  app.frame_deadline = 0;
+  g_mutex_unlock(&app.core_mutex);
+
+  clear_audio_queue();
+  atomic_store_explicit(&app.paused, was_paused, memory_order_release);
+
+  char message[80];
+  g_snprintf(
+    message, sizeof(message), "Emulation speed: %.1f×", speed_tenths / 10.0
+  );
+  set_status(message);
+}
+
+static void speed_item_toggled(GtkCheckMenuItem *item, gpointer data) {
+  if (!gtk_check_menu_item_get_active(item))
+    return;
+  set_speed(GPOINTER_TO_INT(data));
 }
 
 static void set_paused(gboolean paused) {
@@ -632,6 +700,13 @@ static void load_rom_path(const char *path) {
   const char *error = NULL;
   g_mutex_lock(&app.core_mutex);
   NesEmulator_load_game_file(app.emulator, (char *)path, &error);
+  if (!error)
+    NesEmulator_change_audio_rate(
+      app.emulator,
+      audio_rate_for_speed(
+        atomic_load_explicit(&app.speed_tenths, memory_order_relaxed)
+      )
+    );
   g_mutex_unlock(&app.core_mutex);
   if (error) {
     set_status(error);
@@ -643,7 +718,13 @@ static void load_rom_path(const char *path) {
     return;
   }
 
-  app.frame_period_us = (gint64)(1000000.0 / app.emulator->FRAME_RATE);
+  int speed_tenths =
+    atomic_load_explicit(&app.speed_tenths, memory_order_relaxed);
+  atomic_store_explicit(
+    &app.frame_period_us,
+    (gint64)(10000000.0 / (app.emulator->FRAME_RATE * speed_tenths)),
+    memory_order_relaxed
+  );
   g_free(app.rom_path);
   app.rom_path     = g_strdup(path);
   gchar *base_name = g_path_get_basename(path);
@@ -920,6 +1001,32 @@ static GtkWidget *build_menu_bar(void) {
   g_signal_connect(app.pause_item, "toggled", G_CALLBACK(pause_toggled), NULL);
   make_menu_item(emu_menu, "Soft reset", G_CALLBACK(soft_reset), NULL);
   make_menu_item(emu_menu, "Hard reset", G_CALLBACK(hard_reset), NULL);
+  gtk_menu_shell_append(GTK_MENU_SHELL(emu_menu), make_separator());
+
+  GtkWidget *speed_root = gtk_menu_item_new_with_label("Speed");
+  GtkWidget *speed_menu = gtk_menu_new();
+  gtk_menu_item_set_submenu(GTK_MENU_ITEM(speed_root), speed_menu);
+  GSList *speed_group = NULL;
+  int     selected_speed =
+    atomic_load_explicit(&app.speed_tenths, memory_order_relaxed);
+  for (guint i = 0; i < G_N_ELEMENTS(speed_values_tenths); i++) {
+    app.speed_items[i] =
+      gtk_radio_menu_item_new_with_label(speed_group, speed_labels[i]);
+    speed_group =
+      gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(app.speed_items[i]));
+    gtk_menu_shell_append(GTK_MENU_SHELL(speed_menu), app.speed_items[i]);
+    if (speed_values_tenths[i] == selected_speed)
+      gtk_check_menu_item_set_active(
+        GTK_CHECK_MENU_ITEM(app.speed_items[i]), TRUE
+      );
+    g_signal_connect(
+      app.speed_items[i],
+      "toggled",
+      G_CALLBACK(speed_item_toggled),
+      GINT_TO_POINTER(speed_values_tenths[i])
+    );
+  }
+  gtk_menu_shell_append(GTK_MENU_SHELL(emu_menu), speed_root);
   gtk_menu_shell_append(GTK_MENU_SHELL(bar), emu_root);
 
   GtkWidget *view_root = gtk_menu_item_new_with_label("View");
@@ -1519,6 +1626,8 @@ int main(int argc, char **argv) {
   const char *rom_path        = NULL;
   int         region_override = 0;
   int         volume          = 100;
+  int         speed_tenths    = 10;
+  gboolean    speed_given     = FALSE;
   gboolean    crt_filter      = FALSE;
   gboolean    smooth          = FALSE;
   gboolean    region_given    = FALSE;
@@ -1544,17 +1653,20 @@ int main(int argc, char **argv) {
         "  --region <ntsc|pal|dendy>  Force video region\n"
         "  --crt                      Enable CRT filter (4:3)\n"
         "  --volume <0-150>           Set audio volume percentage\n"
+        "  --speed <0.5|1|2|3|4>      Set emulation speed\n"
         "  --help                     Show this help message\n"
         "\n"
         "Examples:\n"
         "  %s game.nes\n"
         "  %s game.nes --region pal\n"
         "  %s game.nes --crt --volume 120\n"
-        "  %s game.nes --volume 150 --region ntsc --crt\n",
+        "  %s game.nes --volume 150 --region ntsc --crt\n"
+        "  %s game.nes --speed 2\n",
         NES_EMULATOR_APP_NAME,
         NES_EMULATOR_APP_VERSION,
         NES_EMULATOR_CORE_NAME,
         NES_EMULATOR_CORE_VERSION,
+        argv[0],
         argv[0],
         argv[0],
         argv[0],
@@ -1639,6 +1751,54 @@ int main(int argc, char **argv) {
       continue;
     }
 
+    if (
+      options_enabled &&
+      (strcmp(arg, "--speed") == 0 || g_str_has_prefix(arg, "--speed="))
+    ) {
+      if (speed_given) {
+        g_printerr("Error: --speed specified more than once\n");
+        return 2;
+      }
+
+      const char *value;
+      if (strcmp(arg, "--speed") == 0) {
+        if (++i >= argc) {
+          g_printerr("Error: --speed requires a value\n");
+          return 2;
+        }
+        value = argv[i];
+      } else {
+        value = arg + 8;
+      }
+
+      char  *end    = NULL;
+      double parsed = g_ascii_strtod(value, &end);
+      if (
+        !value[0] || !end || *end != '\0' || !isfinite(parsed) ||
+        parsed < 0.5 || parsed > 4.0
+      ) {
+        g_printerr(
+          "Error: invalid speed '%s'. Expected 0.5, 1, 2, 3 or 4\n", value
+        );
+        return 2;
+      }
+
+      int parsed_tenths = (int)llround(parsed * 10.0);
+      if (
+        !is_supported_speed(parsed_tenths) ||
+        fabs(parsed * 10.0 - parsed_tenths) > 1e-8
+      ) {
+        g_printerr(
+          "Error: invalid speed '%s'. Expected 0.5, 1, 2, 3 or 4\n", value
+        );
+        return 2;
+      }
+
+      speed_tenths = parsed_tenths;
+      speed_given  = TRUE;
+      continue;
+    }
+
     if (options_enabled && strcmp(arg, "--crt") == 0) {
       if (crt_filter) {
         g_printerr("Error: --crt specified more than once\n");
@@ -1689,6 +1849,8 @@ int main(int argc, char **argv) {
   atomic_init(&app.loaded, false);
   atomic_init(&app.muted, false);
   atomic_init(&app.volume_milli, volume * 10);
+  atomic_init(&app.speed_tenths, speed_tenths);
+  atomic_init(&app.frame_period_us, 0);
 
   app.scale_mode      = SCALE_MODE_4_3;
   app.region_override = region_override;
@@ -1729,6 +1891,10 @@ int main(int argc, char **argv) {
 
     return 1;
   }
+
+  NesEmulator_change_audio_rate(
+    app.emulator, audio_rate_for_speed(speed_tenths)
+  );
 
   create_window();
   gtk_widget_show_all(app.window);

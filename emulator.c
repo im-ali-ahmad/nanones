@@ -95,7 +95,7 @@ static inline void frameready(NesEmulator *emu, raw_frame raw) {
 }
 
 NesEmulator *NesEmulator_new(
-  u16           audio_sample_rate,
+  u32           audio_sample_rate,
   OnAudioReady *on_audio_ready,
   OnFrameReady *on_frame_ready
 ) {
@@ -391,6 +391,31 @@ bool NesEmulator_load_save_data(NesEmulator *emu, const u8 *data, size qty) {
   }
 
   return true;
+}
+
+void NesEmulator_change_audio_rate(NesEmulator *emu, u32 rate) {
+  if (validate_emulator(emu)) {
+    emu->memory->audio_rate = rate;
+
+    if (validate_emulator_full(emu)) {
+      f64 cpu_speed;
+      switch (emu->memory->cartridge->region) {
+        case NTSC:
+          cpu_speed = 236250000.0 / 132.0;
+          break;
+
+        case PAL:
+          cpu_speed = 26601712.5 / 16.0;
+          break;
+
+        case DENDY:
+          cpu_speed = 26601712.5 / 15.0;
+          break;
+      }
+
+      emu->memory->steps_per_sample = cpu_speed / (f64)emu->memory->audio_rate;
+    }
+  }
 }
 
 void NesEmulator_clock(NesEmulator *emu) {

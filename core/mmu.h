@@ -36,7 +36,7 @@ typedef struct GlobalMemory {
   u16 oamdma_addr;
   u16 oamdma_index;
 
-  u16 audio_rate;
+  u32 audio_rate;
 
   u8 oamdma_latch;
   u8 ppu_bursts;
@@ -47,7 +47,7 @@ typedef struct GlobalMemory {
 
 GlobalMemory *GlobalMemory_new(
   struct MainEmulator *emulator,
-  u16                  audio_rate,
+  u32                  audio_rate,
   AudioCallback        on_audio_ready,
   FrameCallback        on_frame_ready
 );
