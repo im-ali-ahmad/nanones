@@ -124,9 +124,9 @@ public:
     }
   }
 
-  void read_ppu(u16 addr, u8 *val) override {
+  bool read_ppu(u16 addr, u8 *val) override {
     if (addr >= 0x2000)
-      return;
+      return false;
 
     if (cart->chr.rom.content) {
       u8     slot   = addr >> 10;
@@ -134,20 +134,22 @@ public:
       size_t bank   = raw % chr_banks;
       size_t offset = bank * 0x0400 + (addr & 0x03FF);
       *val          = cart->chr.rom.content[offset % cart->chr.rom.qty];
-      return;
+      return true;
     }
 
     read_memory(cart->chr.ram, cart->chr.nvram, addr, 0x2000, val);
+    return true;
   }
 
-  void write_ppu(u16 addr, u8 val) override {
+  bool write_ppu(u16 addr, u8 val) override {
     if (addr >= 0x2000)
-      return;
+      return false;
 
     if (cart->chr.rom.content)
-      return;
+      return true;
 
     write_memory(cart->chr.ram, cart->chr.nvram, addr, 0x2000, val);
+    return true;
   }
 
   bool irqLine() override { return false; }

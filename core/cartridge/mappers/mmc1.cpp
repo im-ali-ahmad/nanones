@@ -240,27 +240,35 @@ public:
       write_prg_ram(addr, val);
   }
 
-  void read_ppu(u16 addr, u8 *val) override {
-    if (addr >= 0x2000 || !chr_memory_size)
-      return;
+  bool read_ppu(u16 addr, u8 *val) override {
+    if (addr >= 0x2000)
+      return false;
+
+    if (!chr_memory_size)
+      return true;
 
     size_t offset = chr_offset(addr);
 
     if (!chr_is_ram) {
       *val = cart->chr.rom.content[offset % cart->chr.rom.qty];
-      return;
+      return true;
     }
 
     read_memory(cart->chr.ram, cart->chr.nvram, offset, chr_memory_size, val);
+    return true;
   }
 
-  void write_ppu(u16 addr, u8 val) override {
-    if (addr >= 0x2000 || !chr_is_ram || !chr_memory_size)
-      return;
+  bool write_ppu(u16 addr, u8 val) override {
+    if (addr >= 0x2000)
+      return false;
+
+    if (!chr_is_ram || !chr_memory_size)
+      return true;
 
     write_memory(
       cart->chr.ram, cart->chr.nvram, chr_offset(addr), chr_memory_size, val
     );
+    return true;
   }
 
   bool irqLine() override { return false; }

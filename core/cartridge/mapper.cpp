@@ -63,12 +63,12 @@ void Mapper_write_cpu(struct Mapper *mapper, u16 addr, u8 val) {
   cast(mapper)->write_cpu(addr, val);
 }
 
-void Mapper_read_ppu(struct Mapper *mapper, u16 addr, u8 *val) {
-  cast(mapper)->read_ppu(addr, val);
+bool Mapper_read_ppu(struct Mapper *mapper, u16 addr, u8 *val) {
+  return cast(mapper)->read_ppu(addr, val);
 }
 
-void Mapper_write_ppu(struct Mapper *mapper, u16 addr, u8 val) {
-  cast(mapper)->write_ppu(addr, val);
+bool Mapper_write_ppu(struct Mapper *mapper, u16 addr, u8 val) {
+  return cast(mapper)->write_ppu(addr, val);
 }
 
 void Mapper_ppu_bus_tick(struct Mapper *mapper, u16 addr) {

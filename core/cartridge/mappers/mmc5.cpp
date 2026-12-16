@@ -26,12 +26,12 @@ class MMC5 : public Mapper {
   bool irq_pending     = false;
   bool in_frame        = false;
   u8   scanline_count  = 0;
-  u16  last_ppu_addr   = 0;
+  u16  last_ppu_addr   = 0xFFFF;
   u8   nt_match_count  = 0;
   u8   idle_ticks      = 0;
   bool is_8x16         = false;
   bool rendering       = false;
-  u8   ppu_fetch_phase = 0;
+  u16  ppu_fetch_count = 0;
   u8   ex_attr_latch   = 0;
   u8   split_mode      = 0;
   u8   split_scroll    = 0;
@@ -54,7 +54,7 @@ class MMC5 : public Mapper {
     size_t total      = ram_size + nvram_size;
     if (!total)
       return;
-    size_t addr = (static_cast<size_t>(bank & 0x07) * 0x2000 + offset) % total;
+    size_t addr = (static_cast<size_t>(bank & 0x0F) * 0x2000 + offset) % total;
     if (addr < ram_size) {
       *val = cart->prg.ram.content[addr];
     } else {
@@ -70,7 +70,7 @@ class MMC5 : public Mapper {
     size_t total      = ram_size + nvram_size;
     if (!total)
       return;
-    size_t addr = (static_cast<size_t>(bank & 0x07) * 0x2000 + offset) % total;
+    size_t addr = (static_cast<size_t>(bank & 0x0F) * 0x2000 + offset) % total;
     if (addr < ram_size) {
       cart->prg.ram.content[addr] = val;
     } else {
@@ -95,7 +95,7 @@ class MMC5 : public Mapper {
         (bank * (0x2000 << shift_bits) + offset) % cart->prg.rom.qty;
       *val = cart->prg.rom.content[rom_addr];
     } else {
-      u8 ram_bank = ((reg & 0x07) & ~((1 << shift_bits) - 1)) + (offset >> 13);
+      u8 ram_bank = ((reg & 0x0F) & ~((1 << shift_bits) - 1)) + (offset >> 13);
       if (write) {
         write_prg_ram(ram_bank, addr & 0x1FFF, *val);
       } else {
@@ -105,7 +105,7 @@ class MMC5 : public Mapper {
   }
 
   u16 resolve_chr_bank(u16 addr, bool use_b_set) const {
-    u8 slot = addr >> 10;
+    u8 slot = (addr >> 10) & 7;
     switch (chr_mode) {
       case 0:
         return (use_b_set ? chr_regs[11] : chr_regs[7]) * 8 + slot;
@@ -181,6 +181,14 @@ class MMC5 : public Mapper {
     }
   }
 
+  bool is_sprite_phase() const {
+    return in_frame && (ppu_fetch_count >= 128 && ppu_fetch_count < 160);
+  }
+
+  bool is_bg_phase() const {
+    return in_frame && (ppu_fetch_count < 128 || ppu_fetch_count >= 160);
+  }
+
 public:
   MMC5(NesCartridge *cartridge, u8 submapper = 0)
       : Mapper(cartridge)
@@ -199,6 +207,13 @@ public:
   ~MMC5() override = default;
 
   void read_cpu(u16 addr, u8 *val) override {
+    if (addr == 0x2002) {
+      in_frame       = false;
+      nt_match_count = 0;
+      last_ppu_addr  = 0xFFFF;
+      return;
+    }
+
     if (addr >= 0x5000 && addr <= 0x5FFF) {
       if (addr >= 0x5C00) {
         if (exram_mode >= 2) {
@@ -243,13 +258,13 @@ public:
     if (addr >= 0x8000) {
       switch (prg_mode) {
         case 0:
-          map_prg_slot(addr, prg_regs[4], 2, false, false, val);
+          map_prg_slot(addr, prg_regs[4] | 0x80, 2, false, false, val);
           break;
         case 1:
           if (addr < 0xC000)
             map_prg_slot(addr, prg_regs[2], 1, true, false, val);
           else
-            map_prg_slot(addr, prg_regs[4], 1, false, false, val);
+            map_prg_slot(addr, prg_regs[4] | 0x80, 1, false, false, val);
           break;
         case 2:
           if (addr < 0xC000)
@@ -257,7 +272,7 @@ public:
           else if (addr < 0xE000)
             map_prg_slot(addr, prg_regs[3], 0, true, false, val);
           else
-            map_prg_slot(addr, prg_regs[4], 0, false, false, val);
+            map_prg_slot(addr, prg_regs[4] | 0x80, 0, false, false, val);
           break;
         default:
           if (addr < 0xA000)
@@ -267,7 +282,7 @@ public:
           else if (addr < 0xE000)
             map_prg_slot(addr, prg_regs[3], 0, true, false, val);
           else
-            map_prg_slot(addr, prg_regs[4], 0, false, false, val);
+            map_prg_slot(addr, prg_regs[4] | 0x80, 0, false, false, val);
           break;
       }
     }
@@ -284,8 +299,16 @@ public:
       if (!rendering) {
         in_frame       = false;
         nt_match_count = 0;
+        last_ppu_addr  = 0xFFFF;
       }
 
+      return;
+    }
+
+    if (addr == 0x4014) {
+      in_frame       = false;
+      nt_match_count = 0;
+      last_ppu_addr  = 0xFFFF;
       return;
     }
 
@@ -428,7 +451,7 @@ public:
             }
           }
 
-          ppu_fetch_phase = 0;
+          ppu_fetch_count = 0;
           split_tile_x    = 0;
           u16 y           = static_cast<u16>(scanline_count) + split_scroll;
           if (y >= 240)
@@ -447,14 +470,18 @@ public:
     last_ppu_addr = addr;
   }
 
-  void read_ppu(u16 addr, u8 *val) override {
+  bool read_ppu(u16 addr, u8 *val) override {
     addr &= 0x3FFF;
     if (addr >= 0x2000) {
+      if (addr >= 0x3F00) {
+        return false;
+      }
+
       u16 off = addr & 0x03FF;
       if (off < 0x03C0) {
         if (
-          (split_mode & 0x80) && exram_mode <= 1 && in_frame &&
-          ppu_fetch_phase < 128
+          (split_mode & 0x80) && exram_mode <= 1 && is_bg_phase() &&
+          split_tile_x < 34
         ) {
           u8   thresh = split_mode & 0x1F;
           bool right  = (split_mode & 0x40) != 0;
@@ -464,81 +491,85 @@ public:
               (static_cast<u16>(split_y >> 3) << 5) | (split_tile_x & 0x1F);
             *val = exram[split_off];
             split_tile_x++;
-            ppu_fetch_phase++;
-            return;
+            if (in_frame)
+              ppu_fetch_count = (ppu_fetch_count + 1) % 168;
+            return true;
           }
 
         } else {
           in_split = false;
         }
 
-        if (exram_mode == 1 && in_frame) {
+        if (exram_mode == 1 && is_bg_phase()) {
           ex_attr_latch = exram[off];
         }
 
         read_nametable(addr, val);
-        if (ppu_fetch_phase < 128) {
+        if (is_bg_phase()) {
           split_tile_x++;
         }
 
-        ppu_fetch_phase++;
       } else {
-        if (in_split) {
+        if (in_split && is_bg_phase()) {
           u16 attr_off =
             0x03C0 + ((split_y >> 5) << 3) + ((split_tile_x - 1) >> 2);
           *val = exram[attr_off];
-        } else if (exram_mode == 1 && in_frame) {
+        } else if (exram_mode == 1 && is_bg_phase()) {
           u8 pal = (ex_attr_latch >> 6) & 0x03;
           *val   = pal | (pal << 2) | (pal << 4) | (pal << 6);
         } else {
           read_nametable(addr, val);
         }
-
-        ppu_fetch_phase++;
       }
 
-      return;
+      if (in_frame) {
+        ppu_fetch_count = (ppu_fetch_count + 1) % 168;
+      }
+
+      return true;
     }
 
-    if (in_split && ppu_fetch_phase <= 128) {
+    if (in_split && is_bg_phase()) {
       u16 bank = static_cast<u16>(split_bank) * 4 + ((split_y & 0x07) >> 1);
       u16 off  = (addr & 0x0FF8) | (split_y & 0x07);
       read_chr_1k(bank, off, val);
-      ppu_fetch_phase++;
-      return;
+      if (in_frame)
+        ppu_fetch_count = (ppu_fetch_count + 1) % 168;
+      return true;
     }
 
-    bool is_bg_fetch =
-      in_frame && is_8x16 && (ppu_fetch_phase >= 128 && ppu_fetch_phase < 160);
-    if (is_bg_fetch && exram_mode == 1) {
+    if (is_bg_phase() && exram_mode == 1) {
       u16 bank = (static_cast<u16>(chr_upper) << 6) | (ex_attr_latch & 0x3F);
       read_chr_1k(bank * 4 + ((addr >> 10) & 3), addr & 0x03FF, val);
-      ppu_fetch_phase++;
-      return;
+      if (in_frame)
+        ppu_fetch_count = (ppu_fetch_count + 1) % 168;
+      return true;
     }
 
     bool use_b = false;
     if (!in_frame) {
       use_b = last_chr_b;
     } else if (is_8x16) {
-      use_b = (ppu_fetch_phase >= 128 && ppu_fetch_phase < 160);
+      use_b = is_bg_phase();
     }
 
     u16 bank = resolve_chr_bank(addr, use_b);
     read_chr_1k(bank, addr & 0x03FF, val);
     if (in_frame) {
-      ppu_fetch_phase++;
-      if (ppu_fetch_phase >= 168) {
-        ppu_fetch_phase = 0;
-      }
+      ppu_fetch_count = (ppu_fetch_count + 1) % 168;
     }
+
+    return true;
   }
 
-  void write_ppu(u16 addr, u8 val) override {
+  bool write_ppu(u16 addr, u8 val) override {
     addr &= 0x3FFF;
     if (addr >= 0x2000) {
+      if (addr >= 0x3F00)
+        return false;
+
       write_nametable(addr, val);
-      return;
+      return true;
     }
 
     if (!cart->chr.rom.content) {
@@ -551,6 +582,8 @@ public:
         val
       );
     }
+
+    return true;
   }
 
   bool irqLine() override { return irq_enabled && irq_pending; }
@@ -563,6 +596,7 @@ public:
     if (++idle_ticks >= 3) {
       in_frame       = false;
       nt_match_count = 0;
+      last_ppu_addr  = 0xFFFF;
     }
   }
 };

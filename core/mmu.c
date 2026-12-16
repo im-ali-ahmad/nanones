@@ -15,6 +15,7 @@ static void read_cpu_bus(GlobalMemory *m, u16 addr, u8 *val) {
     NesPPU_read_register(
       m->ppu, (addr - 0x2000) & 7, val, m->cartridge->region
     );
+    Cartridge_read_cpu(m->cartridge, 0x2000 | (addr & 7), val);
   } else if (addr == 0x4015) {
     *val = (NesAPU_read_status(m->apu) & ~0x20) | (m->cpu->last_bus & 0x20);
   } else if (addr == 0x4016 || addr == 0x4017) {
@@ -39,6 +40,7 @@ static void write_cpu(GlobalMemory *m, u16 addr, const u8 val) {
     NesPPU_write_register(
       m->ppu, (addr - 0x2000) & 7, val, m->cartridge->region
     );
+    Cartridge_write_cpu(m->cartridge, 0x2000 | (addr & 7), val);
     if (!nmi_output && m->ppu->nmi_output) {
       m->cpu->nmi_edge_deferred = true;
     }
@@ -262,6 +264,9 @@ static inline u8 mirror_pal(u16 addr) {
 static void read_ppu(GlobalMemory *m, u16 addr, u8 *val) {
   addr &= 0x3FFF;
 
+  if (Cartridge_read_ppu(m->cartridge, addr, val))
+    return;
+
   if (addr < 0x2000) {
     Cartridge_read_ppu(m->cartridge, addr, val);
   } else if (addr < 0x3F00) {
@@ -273,6 +278,9 @@ static void read_ppu(GlobalMemory *m, u16 addr, u8 *val) {
 
 static void write_ppu(GlobalMemory *m, u16 addr, const u8 val) {
   addr &= 0x3FFF;
+
+  if (Cartridge_write_ppu(m->cartridge, addr, val))
+    return;
 
   if (addr < 0x2000) {
     Cartridge_write_ppu(m->cartridge, addr, val);

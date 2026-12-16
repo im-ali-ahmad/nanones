@@ -76,23 +76,31 @@ public:
     }
   }
 
-  void read_ppu(u16 addr, u8 *val) override {
-    if (addr >= 0x2000 || !chr_memory_size)
-      return;
+  bool read_ppu(u16 addr, u8 *val) override {
+    if (addr >= 0x2000)
+      return false;
+
+    if (!chr_memory_size)
+      return true;
 
     if (!chr_is_ram) {
       *val = cart->chr.rom.content[addr % cart->chr.rom.qty];
-      return;
+      return true;
     }
 
     read_memory(cart->chr.ram, cart->chr.nvram, addr, chr_memory_size, val);
+    return true;
   }
 
-  void write_ppu(u16 addr, u8 val) override {
-    if (addr >= 0x2000 || !chr_is_ram || !chr_memory_size)
-      return;
+  bool write_ppu(u16 addr, u8 val) override {
+    if (addr >= 0x2000)
+      return false;
+
+    if (!chr_is_ram || !chr_memory_size)
+      return true;
 
     write_memory(cart->chr.ram, cart->chr.nvram, addr, chr_memory_size, val);
+    return true;
   }
 
   bool irqLine() override { return false; }

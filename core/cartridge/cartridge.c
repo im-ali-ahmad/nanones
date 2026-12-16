@@ -366,12 +366,12 @@ void Cartridge_write_cpu(NesCartridge *c, u16 addr, u8 val) {
   Mapper_write_cpu(c->mapper, addr, val);
 }
 
-void Cartridge_read_ppu(NesCartridge *c, u16 addr, u8 *val) {
-  Mapper_read_ppu(c->mapper, addr, val);
+bool Cartridge_read_ppu(NesCartridge *c, u16 addr, u8 *val) {
+  return Mapper_read_ppu(c->mapper, addr, val);
 }
 
-void Cartridge_write_ppu(NesCartridge *c, u16 addr, u8 val) {
-  Mapper_write_ppu(c->mapper, addr, val);
+bool Cartridge_write_ppu(NesCartridge *c, u16 addr, u8 val) {
+  return Mapper_write_ppu(c->mapper, addr, val);
 }
 
 void Cartridge_ppu_bus_tick(NesCartridge *c, u16 addr) {
