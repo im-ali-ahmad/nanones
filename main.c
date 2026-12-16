@@ -1520,6 +1520,7 @@ int main(int argc, char **argv) {
   int         region_override = 0;
   int         volume          = 100;
   gboolean    crt_filter      = FALSE;
+  gboolean    smooth          = FALSE;
   gboolean    region_given    = FALSE;
   gboolean    volume_given    = FALSE;
   gboolean    rom_given       = FALSE;
@@ -1648,6 +1649,16 @@ int main(int argc, char **argv) {
       continue;
     }
 
+    if (options_enabled && strcmp(arg, "--smooth") == 0) {
+      if (smooth) {
+        g_printerr("Error: --smooth specified more than once\n");
+        return 2;
+      }
+
+      smooth = TRUE;
+      continue;
+    }
+
     if (options_enabled && arg[0] == '-') {
       g_printerr("Error: unknown option '%s'\n", arg);
       return 2;
@@ -1682,6 +1693,7 @@ int main(int argc, char **argv) {
   app.scale_mode      = SCALE_MODE_4_3;
   app.region_override = region_override;
   app.crt_filter      = crt_filter;
+  app.smooth_filter   = smooth;
 
   apply_css();
 
