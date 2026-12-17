@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$ROOT/build"
+
 PREFIX="/usr/local"
 INCLUDE="$PREFIX/include/nanones"
 LIB="$PREFIX/lib/libnanones.so"
@@ -10,9 +11,18 @@ BIN="$PREFIX/bin"
 APPS="$PREFIX/share/applications"
 ICONS="$PREFIX/share/icons/hicolor/256x256/apps"
 
-CC="${CC:-cc}"
-CXX="${CXX:-c++}"
+CC="${CC:-clang}"
+CXX="${CXX:-clang++}"
 PKG_CONFIG="${PKG_CONFIG:-pkg-config}"
+
+read -r -a CFLAGS_ARR <<< "${CFLAGS:--O3 -flto -march=native -DNDEBUG}"
+read -r -a CXXFLAGS_ARR <<< "${CXXFLAGS:--O3 -flto -march=native -DNDEBUG}"
+read -r -a LDFLAGS_ARR <<< "${LDFLAGS:--flto}"
+
+RED=$'\033[31m'
+GREEN=$'\033[32m'
+BLUE=$'\033[34m'
+RESET=$'\033[0m'
 
 LIB_C_FILES=(
   emulator.c
@@ -26,11 +36,6 @@ LIB_C_FILES=(
 LIB_CPP_FILES=(
   core/cartridge/mapper.cpp
 )
-
-RED=$'\033[31m'
-GREEN=$'\033[32m'
-BLUE=$'\033[34m'
-RESET=$'\033[0m'
 
 fail() {
   printf '%sError: %s%s\n' "$RED" "$*" "$RESET" >&2
@@ -96,22 +101,21 @@ check_exe_dependencies() {
 
 prepare_build() {
   rm -rf -- "$BUILD"
-  mkdir -p "$BUILD"
+  mkdir -p -- "$BUILD"
 }
 
 compile_library() {
   local index=0
   local file
 
-  info "Compiling C sources"
+  info "Compiling C sources with $CC"
 
   for file in "${LIB_C_FILES[@]}"; do
     printf '  %s\n' "$file"
 
     "$CC" \
       -std=c23 \
-      -O3 \
-      -march=native \
+      "${CFLAGS_ARR[@]}" \
       -fPIC \
       -I"$ROOT/include" \
       -I"$ROOT" \
@@ -121,15 +125,14 @@ compile_library() {
     index=$((index + 1))
   done
 
-  info "Compiling C++ sources"
+  info "Compiling C++ sources with $CXX"
 
   for file in "${LIB_CPP_FILES[@]}"; do
     printf '  %s\n' "$file"
 
     "$CXX" \
       -std=c++23 \
-      -O3 \
-      -march=native \
+      "${CXXFLAGS_ARR[@]}" \
       -fPIC \
       -I"$ROOT/include" \
       -I"$ROOT" \
@@ -143,8 +146,8 @@ compile_library() {
 
   "$CXX" \
     -shared \
-    -O3 \
-    -march=native \
+    "${CXXFLAGS_ARR[@]}" \
+    "${LDFLAGS_ARR[@]}" \
     -fPIC \
     "$BUILD"/*.o \
     -o "$BUILD/libnanones.so"
@@ -180,39 +183,45 @@ install_library() {
 }
 
 install_executable() {
+  local pkg_flags=()
+
   info "Installing NanoNES emulator executable"
 
   [[ -f "$LIB" ]] || fail "NanoNES library not installed. Run: $0 lib"
 
   prepare_build
 
-  info "Compiling executable"
+  read -r -a pkg_flags <<< "$("$PKG_CONFIG" --cflags --libs sdl2 gtk+-3.0)"
+
+  info "Compiling executable with $CC"
 
   "$CC" \
     -std=c23 \
-    -O3 \
-    -march=native \
+    "${CFLAGS_ARR[@]}" \
     -I"$ROOT/include" \
     -L"$PREFIX/lib" \
     -Wl,-rpath,"$PREFIX/lib" \
     "$ROOT/main.c" \
-    $("$PKG_CONFIG" --cflags --libs sdl2 gtk+-3.0) \
+    "${pkg_flags[@]}" \
     -lnanones \
     -lm \
+    "${LDFLAGS_ARR[@]}" \
     -o "$BUILD/nanones"
 
   info "Compiling nestest"
 
   "$CC" \
     -std=c23 \
-    -O3 \
-    -march=native \
+    "${CFLAGS_ARR[@]}" \
     -I"$ROOT/include" \
+    -I"$ROOT" \
     "$ROOT/nestest.c" \
     "$ROOT/core/cpu.c" \
+    "${LDFLAGS_ARR[@]}" \
     -o "$BUILD/nanones-nestest"
 
   sudo mkdir -p "$BIN" "$ICONS" "$APPS"
+
   sudo install -m 755 "$BUILD/nanones" "$BIN/nanones"
   sudo install -m 755 "$BUILD/nanones-nestest" "$BIN/nanones-nestest"
   sudo install -m 644 "$ROOT/assets/icon.png" "$ICONS/nanones.png"
@@ -252,6 +261,10 @@ usage() {
   printf 'Usage: %s {lib|exe}\n\n' "$0"
   printf '  lib  Build and install the shared library\n'
   printf '  exe  Build and install the executable and nestest\n'
+  printf '\nEnvironment overrides:\n'
+  printf '  CC=clang CXX=clang++\n'
+  printf '  CC=gcc CXX=g++\n'
+  printf '  CFLAGS="..." CXXFLAGS="..." LDFLAGS="..."\n'
 }
 
 main() {

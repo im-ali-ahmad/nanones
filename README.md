@@ -16,6 +16,7 @@ and SDL2 audio.
   keyboard layouts.
 - Import and export battery-backed save data.
 - View the current emulation speed and cartridge mapper in the status bar.
+- **450+** FPS on Ryzen 3 7330U.
 
 ## Linux
 

@@ -1,6 +1,8 @@
-#include <nanones/emulator.h>
+#include "nanones/emulator.h"
+
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 static u64 frames;
@@ -33,7 +35,8 @@ int main(void) {
   rom_data[0x400C] = 0x00;
   rom_data[0x400D] = 0x80;
 
-  NesEmulator *emu = NesEmulator_new(44100, on_audio, on_frame);
+  NesEmulator *emu    = NesEmulator_new(44100, on_audio, on_frame);
+  f64          fps[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
 
   if (emu) {
     const char *error = NULL;
@@ -45,27 +48,57 @@ int main(void) {
       return 0;
     }
 
-    for (u8 duration = 0; duration < 50; duration += 10) {
-      time_t start = time(NULL);
-      if (duration == 0)
-        duration++;
+    printf("Warming up (5 seconds)...\n");
+    time_t start = time(NULL);
+    f64    diff  = 0.0;
+    while (diff < 5.0) {
+      NesEmulator_clock(emu);
+      diff = difftime(time(NULL), start);
+    }
 
-      printf("Running performance test (%u second)...\n", duration);
-      while (difftime(time(NULL), start) < duration) {
+    NesEmulator_soft_reset(emu);
+    frames = 0;
+
+    for (u8 times = 0; times < 5; times++) {
+      start        = time(NULL);
+      f64 duration = times == 4 ? 20.0 : 10.0;
+
+      printf("Running performance test (%f seconds)...\n", duration);
+      f64 diff = 0.0;
+      while (diff < duration) {
         NesEmulator_clock(emu);
+        diff = difftime(time(NULL), start);
       }
 
+      f64 perf   = (float)frames / diff;
+      fps[times] = perf;
+
       printf(
-        "FRAMES: %lu    FPS: %f\n", frames, (float)frames / (float)duration
+        "FRAMES: %lu    TIME: %f seconds    FPS: %f\n", frames, diff, perf
       );
 
-      NesEmulator_hard_reset(emu);
-
-      if (duration == 1)
-        duration--;
-
+      NesEmulator_soft_reset(emu);
       frames = 0;
     }
+
+    f64 avg = (fps[0] + fps[1] + fps[2] + fps[3] + fps[4]) / 5.0;
+    f64 sorted[5];
+
+    memcpy(sorted, fps, sizeof(sorted));
+
+    for (int i = 0; i < 5 - 1; i++) {
+      for (int j = 0; j < 5 - i - 1; j++) {
+        if (sorted[j] > sorted[j + 1]) {
+          f64 temp      = sorted[j];
+          sorted[j]     = sorted[j + 1];
+          sorted[j + 1] = temp;
+        }
+      }
+    }
+
+    f64 median = sorted[2];
+
+    printf("Average FPS: %f    Median: %f\n", avg, median);
 
     NesEmulator_dump(emu);
     return 0;
