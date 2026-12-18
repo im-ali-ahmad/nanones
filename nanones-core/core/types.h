@@ -39,7 +39,7 @@ typedef struct Memory {
   size qty;
 } Memory;
 
-inline Memory Memory_new(size qty) {
+static inline Memory Memory_new(size qty) {
   Memory mem = {
     (u8 *)calloc(qty, sizeof(u8)),
     qty,
@@ -53,7 +53,7 @@ inline Memory Memory_new(size qty) {
   return mem;
 }
 
-inline void Memory_dump(Memory *mem) {
+static inline void Memory_dump(Memory *mem) {
   if (mem) {
     if (mem->content) {
       free(mem->content);

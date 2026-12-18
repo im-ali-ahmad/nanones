@@ -95,7 +95,7 @@ static const guint default_keymap[2][8] = {
 };
 
 static const int   speed_values_tenths[5] = {5, 10, 20, 30, 40};
-static const char *speed_labels[5] = {"0.5×", "1×", "2×", "3×", "4×"};
+static const char *speed_labels[5]        = {"0.5×", "1×", "2×", "3×", "4×"};
 
 static const char *key_name(guint key) {
   const char *name = gdk_keyval_name(key);

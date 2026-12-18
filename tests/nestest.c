@@ -2,10 +2,10 @@
  * RUN THIS TEST
  *
  * Requires:
- * - assets/nestest/nestest.prg
- * - assets/nestest/result.bin
+ * - ../assets/nestest/nestest.prg
+ * - ../assets/nestest/result.bin
  *
- * - core/cpu.c
+ * - ../nanones-core/core/cpu.c
  *
  * Compile:
  * - clang -O3 -std=c23 -march=native nestest.c core/cpu.c -o nestest
@@ -14,17 +14,17 @@
  * - ./nestest
  */
 
-#include "core/cpu.h"
+#include "../nanones-core/core/cpu.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
 const u8 PRG[] = {
-#embed "assets/nestest/nestest.prg"
+#embed "../assets/nestest/nestest.prg"
 };
 
 const u8 LOG_BIN[] = {
-#embed "assets/nestest/result.bin"
+#embed "../assets/nestest/result.bin"
 };
 
 static u8 RAM[0x800];

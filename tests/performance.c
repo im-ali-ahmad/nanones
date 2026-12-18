@@ -1,4 +1,4 @@
-#include "nanones/emulator.h"
+#include "../nanones-core/emulator.h"
 
 #include <stdio.h>
 #include <stdlib.h>

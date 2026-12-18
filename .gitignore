@@ -1,6 +1,5 @@
 .vscode/
 build/
-cache/
-empty/
 
+compile-commands.txt
 tester.py
