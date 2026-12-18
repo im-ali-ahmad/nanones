@@ -66,7 +66,13 @@ static void write_cpu(GlobalMemory *m, u16 addr, const u8 val) {
   }
 }
 
-void GlobalMemory_reset_dma(GlobalMemory *m) {
+typedef enum DmcDmaState {
+  DMC_DMA_IDLE = 0,
+  DMC_DMA_DUMMY,
+  DMC_DMA_READ,
+} DmcDmaState;
+
+void reset_dma(GlobalMemory *m) {
   if (!m) {
     return;
   }
@@ -76,6 +82,13 @@ void GlobalMemory_reset_dma(GlobalMemory *m) {
   m->oamdma_addr    = 0;
   m->oamdma_index   = 0;
   m->oamdma_latch   = 0;
+
+  if (m->apu) {
+    m->apu->dmc.dma_pending = false;
+    m->apu->dmc.dma_active  = false;
+    m->apu->dmc.dma_ready   = false;
+    m->apu->dmc.dma_delay   = 0;
+  }
 
   if (m->cpu) {
     m->cpu->halted = false;
@@ -97,29 +110,29 @@ static inline void update_dma_halted(GlobalMemory *m) {
   m->cpu->halted = m->oamdma_active || m->apu->dmc.dma_active;
 }
 
-static void
-finish_dmc_dma(GlobalMemory *m, u16 halt_addr, bool halt_already_done) {
+static inline void execute_dmc_read_cycle(GlobalMemory *m) {
+  read_cpu_bus(m, m->apu->dmc.dma_addr, &m->cpu->last_bus);
+  m->apu->dmc.dma_val    = m->cpu->last_bus;
+  m->apu->dmc.dma_ready  = true;
+  m->apu->dmc.dma_active = false;
+  update_dma_halted(m);
+  NesCPU_clock_cycle(m->cpu);
+}
+
+static void finish_dmc_dma(GlobalMemory *m, u16 halt_addr) {
   m->apu->dmc.dma_pending = false;
   m->apu->dmc.dma_ready   = false;
   m->apu->dmc.dma_active  = true;
   update_dma_halted(m);
 
-  if (!halt_already_done) {
-    dma_read_cycle(m, halt_addr);
-  }
-
   dma_read_cycle(m, halt_addr);
+  dma_read_cycle(m, halt_addr);
+
   if (!(m->cpu->bus_cycles & 1)) {
     dma_read_cycle(m, halt_addr);
   }
 
-  read_cpu_bus(m, m->apu->dmc.dma_addr, &m->cpu->last_bus);
-  m->apu->dmc.dma_val   = m->cpu->last_bus;
-  m->apu->dmc.dma_ready = true;
-  NesCPU_clock_cycle(m->cpu);
-
-  m->apu->dmc.dma_active = false;
-  update_dma_halted(m);
+  execute_dmc_read_cycle(m);
 }
 
 static void finish_oam_dma(GlobalMemory *m, u16 halt_addr) {
@@ -128,35 +141,54 @@ static void finish_oam_dma(GlobalMemory *m, u16 halt_addr) {
   m->oamdma_index   = 0;
   update_dma_halted(m);
 
-  dma_read_cycle(m, halt_addr);
+  DmcDmaState dmc_state       = DMC_DMA_IDLE;
+  bool        oamdma_has_byte = false;
+
   if (m->apu->dmc.dma_pending) {
-    finish_dmc_dma(m, halt_addr, true);
+    m->apu->dmc.dma_pending = false;
+    m->apu->dmc.dma_ready   = false;
+    m->apu->dmc.dma_active  = true;
+    dmc_state               = DMC_DMA_DUMMY;
+    update_dma_halted(m);
   }
 
-  bool needs_alignment = !(m->cpu->bus_cycles & 1);
-  for (; m->oamdma_index < 256;) {
-    if (needs_alignment) {
-      if (m->apu->dmc.dma_pending) {
-        finish_dmc_dma(m, halt_addr, true);
-        needs_alignment = !(m->cpu->bus_cycles & 1);
+  dma_read_cycle(m, halt_addr);
+
+  while (m->oamdma_index < 256 || m->apu->dmc.dma_pending ||
+         dmc_state != DMC_DMA_IDLE) {
+    bool is_get = (m->cpu->bus_cycles & 1) != 0;
+
+    if (dmc_state == DMC_DMA_READ && is_get) {
+      dmc_state = DMC_DMA_IDLE;
+      execute_dmc_read_cycle(m);
+      continue;
+    }
+
+    if (dmc_state == DMC_DMA_DUMMY) {
+      dmc_state = DMC_DMA_READ;
+    } else if (m->apu->dmc.dma_pending) {
+      m->apu->dmc.dma_pending = false;
+      m->apu->dmc.dma_ready   = false;
+      m->apu->dmc.dma_active  = true;
+      dmc_state               = DMC_DMA_DUMMY;
+      update_dma_halted(m);
+    }
+
+    if (m->oamdma_index < 256) {
+      if (is_get && !oamdma_has_byte) {
+        m->oamdma_latch = dma_read_cycle(m, m->oamdma_addr);
+        oamdma_has_byte = true;
+      } else if (!is_get && oamdma_has_byte) {
+        dma_write_cycle(m, 0x2004, m->oamdma_latch);
+        m->oamdma_addr++;
+        m->oamdma_index++;
+        oamdma_has_byte = false;
       } else {
         dma_read_cycle(m, halt_addr);
-        needs_alignment = false;
       }
-      continue;
+    } else {
+      dma_read_cycle(m, halt_addr);
     }
-
-    if (m->apu->dmc.dma_pending) {
-      dma_read_cycle(m, m->oamdma_addr);
-      finish_dmc_dma(m, m->oamdma_addr, true);
-      needs_alignment = !(m->cpu->bus_cycles & 1);
-      continue;
-    }
-
-    m->oamdma_latch = dma_read_cycle(m, m->oamdma_addr);
-    dma_write_cycle(m, 0x2004, m->oamdma_latch);
-    m->oamdma_addr++;
-    m->oamdma_index++;
   }
 
   m->oamdma_active = false;
@@ -169,7 +201,7 @@ static void service_dma(GlobalMemory *m, u16 halt_addr) {
   }
 
   while (m->apu->dmc.dma_pending) {
-    finish_dmc_dma(m, halt_addr, false);
+    finish_dmc_dma(m, halt_addr);
   }
 }
 
@@ -342,7 +374,7 @@ void GlobalMemory_load_NesCartridge(GlobalMemory *mem, NesCartridge *cart) {
 
     mem->cartridge = cart;
     NesAPU_change_region(mem->apu, cart->region);
-    GlobalMemory_reset_dma(mem);
+    reset_dma(mem);
     memset(mem->cpu_ram, 0, sizeof(mem->cpu_ram));
     memset(mem->ppu_ram, 0, sizeof(mem->ppu_ram));
     memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
@@ -382,7 +414,7 @@ bool GlobalMemory_soft_reset(GlobalMemory *mem) {
     return false;
   }
 
-  GlobalMemory_reset_dma(mem);
+  reset_dma(mem);
   NesCPU_reset(mem->cpu);
   NesAPU_soft_reset(mem->apu);
   return true;
@@ -401,7 +433,7 @@ bool GlobalMemory_hard_reset(GlobalMemory *mem) {
   memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
   memset(mem->controllers, 0, sizeof(mem->controllers));
   memset(mem->last_joy_read_step, 0, sizeof(mem->last_joy_read_step));
-  GlobalMemory_reset_dma(mem);
+  reset_dma(mem);
   if (mem->cartridge->prg.ram.content) {
     memset(mem->cartridge->prg.ram.content, 0, mem->cartridge->prg.ram.qty);
   }
@@ -434,7 +466,7 @@ bool GlobalMemory_unload_NesCartridge(GlobalMemory *mem) {
   memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
   memset(mem->controllers, 0, sizeof(mem->controllers));
   memset(mem->last_joy_read_step, 0, sizeof(mem->last_joy_read_step));
-  GlobalMemory_reset_dma(mem);
+  reset_dma(mem);
 
   NesCPU_power_on(mem->cpu);
   NesPPU_reset(mem->ppu);
