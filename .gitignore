@@ -1,5 +1,5 @@
 .vscode/
 build/
 
-compile-commands.txt
+compile-commands.json
 tester.py

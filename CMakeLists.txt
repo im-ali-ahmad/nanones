@@ -4,6 +4,7 @@ project(nanones LANGUAGES C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(BUILD_CORE_ONLY "Build only the nanones library" OFF)
 option(BUILD_SHARED_CORE "Build nanones as a shared library" ON)

@@ -1,112 +1,147 @@
-<img src="assets/icon.png" alt="Icon" width="256" height="256" />
+<img src="assets/icon.png" alt="nanoNES icon" width="256" height="256">
 
-# nanoNES Emulator
+# nanoNES
 
-A desktop NES emulator with a GTK 3 interface, a C/C++ emulation core,
-and SDL2 audio.
+nanoNES is an NES emulator written in C and C++ with a GTK 3 desktop
+frontend. It renders with Cairo and produces audio through SDL2.
 
 ## Features
 
-- Load iNES and NES 2.0 ROMs through the graphical file picker.
-- Emulate supported NROM, MMC1, UxROM, CNROM, MMC3, MMC5, AxROM, and VRC2A
-  cartridges.
-- Configure video scaling, image filtering, audio volume, mute, and the
-  emulated NTSC, PAL, or Dendy region.
-- Pause emulation, use soft or hard reset, and play with two configurable
-  keyboard layouts.
-- Import and export battery-backed save data.
-- View the current emulation speed and cartridge mapper in the status bar.
-- **450+** FPS on Ryzen 3 7330U.
+- GTK 3 desktop application for Linux
+- iNES and NES 2.0 ROM loading
+- NTSC, PAL, and Dendy timing modes
+- NROM, MMC1, UNROM/UxROM, CNROM, MMC3, MMC5, AxROM, and VRC2A mappers
+- 4:3, fit-to-window, and integer scaling
+- Optional bilinear and CRT-style filtering
+- 0.5x through 4x emulation speed
+- Pause, soft reset, and hard reset
+- Two configurable keyboard controller layouts
+- Battery-backed save import and export
+- Command-line options for ROM, region, volume, speed, and CRT mode
 
-## Linux
+## Building
 
-### Requirements
+The project uses CMake. The default build produces both the `nanones` shared
+library and the GTK desktop executable.
 
-The Linux installer requires:
+### Linux
 
-- A C compiler with C23 support and a C++ compiler with C++23 support.
-- `pkg-config`, GTK 3 development files, and SDL2 development files.
-- Bash and permission to install files under `/usr/local`.
-
-#### On Debian or Ubuntu, install the build dependencies with:
+Ubuntu or Debian:
 
 ```sh
 sudo apt update
-sudo apt install build-essential g++ pkg-config libgtk-3-dev libsdl2-dev
+sudo apt install build-essential cmake g++ pkg-config libgtk-3-dev libsdl2-dev
 ```
 
-#### On Arch , install the build dependencies with:
+Arch Linux:
 
 ```sh
-sudo pacman -Syu
-sudo pacman -S base-devel gtk3 sdl2
+sudo pacman -S base-devel cmake gtk3 sdl2
 ```
 
-### Install
-
-The installer builds and installs the shared emulator library, public headers,
-and desktop application:
+Build in the repository root:
 
 ```sh
-bash ./install-linux.sh lib
-bash ./install-linux.sh exe
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
 ```
 
-The executable installation requires the library to be installed first. The
-script installs system-wide under `/usr/local` and uses `sudo`.
-
-### Run
-
-Launch the application:
+Run the desktop application:
 
 ```sh
-nanones
+./build/bin/nanones
 ```
 
-Choose **File → Open ROM** or click **Open ROM**, then select a `.nes` file.
-Use **Preferences** to configure video, audio, region, and controls. Region
-overrides take effect the next time a ROM is loaded.
+To install into a custom prefix:
 
-## Windows
-
-Instructions comming soon...
-
-## MacOS
-
-Instructions comming soon...
-
-## Emulator library API
-
-Applications can use the installed C API with:
-
-```c
-#include <nanones/emulator.h>
+```sh
+cmake --install build --prefix "$HOME/.local"
 ```
 
-Create an instance with `NesEmulator_new(audio_rate, on_audio, on_frame)`, then
-load a cartridge using `NesEmulator_load_game_file` or
-`NesEmulator_load_game_data`. The data-loading function takes ownership of
-`NesROM.data` and frees it after attempting to load the ROM. Call
-`NesEmulator_clock` to advance emulation.
+The installed executable is `nanones`. Make sure `$HOME/.local/bin` is in
+`PATH`.
 
-The lifecycle and state APIs include:
+### macOS
 
-- `NesEmulator_is_loaded`, `NesEmulator_get_frame_rate`, and
-  `NesEmulator_get_current_mapper` for status.
-- `NesEmulator_set_button_state` and `NesEmulator_get_button_state` for input.
-- `NesEmulator_soft_reset` for a CPU reset sequence and APU reset, preserving
-  A/X/Y, PPU state, and machine memory.
-- `NesEmulator_hard_reset` for a full machine reset that clears volatile RAM
-  while preserving cartridge nonvolatile RAM.
-- `NesEmulator_unload` to release the cartridge while keeping the emulator
-  reusable, and `NesEmulator_dump` to destroy the emulator instance.
+Install CMake and the development packages with Homebrew:
 
-For save data, call `NesEmulator_get_save_data_size` to obtain the exact buffer
-size, then pass a buffer of that size to `NesEmulator_get_save_data` or
-`NesEmulator_load_save_data`. A size of zero indicates that the loaded game has
-no nonvolatile save data.
+```sh
+brew install cmake pkg-config gtk+3 sdl2
+```
 
-## Default keyboard controls
+Build:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+```
+
+Running the macOS application bundle depends on your installed build tools
+and package paths. Native macOS packaging is included in the CMake target,
+but it is not an official prebuilt distribution.
+
+### Core-only build
+
+To build only the emulator library, without GTK or SDL2:
+
+```sh
+cmake -S . -B build-core \
+  -DBUILD_CORE_ONLY=ON \
+  -DBUILD_SHARED_CORE=ON \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build build-core --parallel
+```
+
+To build the core as a static library:
+
+```sh
+cmake -S . -B build-core \
+  -DBUILD_CORE_ONLY=ON \
+  -DBUILD_SHARED_CORE=OFF \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build build-core --parallel
+```
+
+The core-only build still requires a C11 C compiler and C++17 C++ compiler.
+
+## Running
+
+Open a ROM from the GTK interface:
+
+```sh
+./build/bin/nanones
+```
+
+Choose **File > Open ROM...** or pass a ROM path on the command line:
+
+```sh
+./build/bin/nanones game.nes
+```
+
+Supported command-line options:
+
+```text
+--region <ntsc|pal|dendy>  Force the emulated region
+--crt                      Enable the CRT filter
+--volume <0-150>           Set audio volume percentage
+--speed <0.5|1|2|3|4>      Set emulation speed
+--help                     Show help
+```
+
+Examples:
+
+```sh
+./build/bin/nanones game.nes --region pal
+./build/bin/nanones game.nes --crt --volume 120
+./build/bin/nanones game.nes --speed 2
+```
+
+Use `--` before a ROM filename if it should be treated as a positional
+argument rather than an option.
+
+## Controls
+
+### Default keyboard controls
 
 | Button | Player 1    | Player 2 |
 | ------ | ----------- | -------- |
@@ -114,40 +149,138 @@ no nonvolatile save data.
 | B      | W           | S        |
 | Select | I           | J        |
 | Start  | O           | K        |
-| Up     | Up arrow    | F        |
-| Down   | Down arrow  | V        |
-| Left   | Left arrow  | C        |
-| Right  | Right arrow | B        |
+| Up     | Arrow Up    | F        |
+| Down   | Arrow Down  | V        |
+| Left   | Arrow Left  | C        |
+| Right  | Arrow Right | B        |
 
-Controls can be remapped in **Preferences → Controls**. Mappings are saved in
-`$XDG_CONFIG_HOME/nes-gtk/keymap.ini` (usually `~/.config/nes-gtk/keymap.ini` on Linux and MacOS, and `%LOCALAPPDATA%\nes-gtk\keymap.ini` in Windows).
+Controls are remappable in **Preferences > Controls**.
 
-## Keyboard shortcuts
+| Shortcut | Action           |
+| -------- | ---------------- |
+| Space    | Pause or resume  |
+| F5       | Soft reset       |
+| F6       | Hard reset       |
+| Escape   | Leave fullscreen |
 
-| Key    | Action          |
-| ------ | --------------- |
-| Space  | Pause or resume |
-| F5     | Soft reset      |
-| F6     | Hard reset      |
-| Escape | Exit fullscreen |
+Key mappings are stored in:
+
+- Linux: `~/.config/nes-gtk/keymap.ini`
+- macOS: `~/Library/Application Support/nes-gtk/keymap.ini` when that is the
+  process's resolved user config directory
+- Windows: `%LOCALAPPDATA%\nes-gtk\keymap.ini`
+
+The application uses GLib's user configuration directory rather than a
+hard-coded platform path.
 
 ## Battery saves
 
-Use **File → Import battery save** and **File → Export battery save** to manage
-`.sav` files. Save files contain PRG nonvolatile RAM followed by CHR
-nonvolatile RAM. Imports must match the loaded cartridge's save-data size;
-keep each save file with its matching ROM.
+Use **File > Import battery save...** and **File > Export battery save...**.
+
+The save buffer is the cartridge's PRG nonvolatile RAM followed by its CHR
+nonvolatile RAM. Imported data must exactly match the loaded cartridge's save
+size. Keep save files paired with their matching ROM.
+
+## Emulator library API
+
+Applications can include the public header as:
+
+```c
+#include <nanones/emulator.h>
+```
+
+The main lifecycle is:
+
+```c
+NesEmulator *emu = NesEmulator_new(
+    48000,
+    on_audio,
+    on_frame
+);
+
+const char *error = NULL;
+NesEmulator_load_game_file(emu, "game.nes", &error);
+if (error) {
+    /* Handle the cartridge-loading error. */
+}
+
+NesEmulator_clock(emu);
+
+NesEmulator_dump(emu);
+```
+
+`NesEmulator_load_game_data` takes a `NesROM` buffer and frees `rom.data`
+after attempting to load it. Callers must therefore not free or reuse that
+buffer themselves.
+
+Notable API functions:
+
+- `NesEmulator_load_game_file`
+- `NesEmulator_load_game_data`
+- `NesEmulator_soft_reset`
+- `NesEmulator_hard_reset`
+- `NesEmulator_unload`
+- `NesEmulator_dump`
+- `NesEmulator_clock`
+- `NesEmulator_is_loaded`
+- `NesEmulator_is_jammed`
+- `NesEmulator_get_frame_rate`
+- `NesEmulator_get_current_mapper`
+- `NesEmulator_force_region`
+- `NesEmulator_set_button_state`
+- `NesEmulator_get_button_state`
+- `NesEmulator_get_save_data_size`
+- `NesEmulator_get_save_data`
+- `NesEmulator_load_save_data`
+
+For save data, get the exact size with
+`NesEmulator_get_save_data_size`. A zero result means that the cartridge has
+no battery-backed save area.
+
+## Cartridge support
+
+The cartridge parser supports iNES and NES 2.0 headers. Implemented mappers
+are:
+
+| Mapper number | Implementation |
+| ------------- | -------------- |
+| 000 (`0x000`) | NROM           |
+| 001 (`0x001`) | MMC1           |
+| 002 (`0x002`) | UNROM/UxROM    |
+| 003 (`0x003`) | CNROM          |
+| 004 (`0x004`) | MMC3           |
+| 005 (`0x005`) | MMC5           |
+| 007 (`0x007`) | AxROM          |
+| 022 (`0x016`) | VRC2A          |
+
+Unsupported mapper numbers are rejected when the ROM is loaded.
 
 ## Project layout
 
-- [main.c](main.c) — GTK desktop application and SDL2 audio integration.
-- [emulator.c](emulator.c), [emulator.h](emulator.h) — public emulator API.
-- [core/](core) — CPU, PPU, APU, memory, cartridge, and mapper implementation.
-- [include/](include) — headers installed for library consumers.
-- [test-roms/](test-roms) — NES diagnostic ROMs.
-- [assets/](assets) — test assets and recorded results.
-- [install-linux.sh](install-linux.sh) — Linux library and application installer.
+- [nanones-gtk/main.c](nanones-gtk/main.c) - GTK desktop application and SDL2
+  audio
+- [nanones-core/emulator.c](nanones-core/emulator.c) and
+  [nanones-core/emulator.h](nanones-core/emulator.h) - public emulator API
+- [nanones-core/core/](nanones-core/core/) - CPU, PPU, APU, memory, cartridge,
+  and mapper implementations
+- [tests/nestest.c](tests/nestest.c) - CPU nestest reference test
+- [tests/performance.c](tests/performance.c) - emulator performance probe
+- [test-roms/](test-roms/) - diagnostic and test ROM collection
+- [assets/](assets/) - application and test assets
+
+## Tests
+
+The repository includes test sources, but they are not registered as CTest
+targets. To compile the standalone nestest utility with Clang:
+
+```sh
+clang -O3 -std=c23 tests/nestest.c nanones-core/core/cpu.c -I. -o nestest
+./nestest
+```
+
+The nestest utility requires C23 `#embed` support and is intended to validate
+CPU instruction behavior against the bundled reference log.
 
 ## License
 
-This project is distributed under the [MIT License](LICENSE).
+nanoNES is distributed under the [MIT License](LICENSE).
