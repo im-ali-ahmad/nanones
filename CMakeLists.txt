@@ -1,13 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
 project(nanones LANGUAGES C CXX)
 
-set(CMAKE_C_STANDARD 11)
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_C_STANDARD 23)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(BUILD_CORE_ONLY "Build only the nanones library" OFF)
 option(BUILD_SHARED_CORE "Build nanones as a shared library" ON)
+option(TESTS "Run tests only" OFF)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
@@ -26,6 +27,55 @@ set(CMAKE_BUILD_WITH_INSTALL_RPATH OFF)
 
 file(GLOB_RECURSE CORE_C_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/nanones-core/*.c")
 set(CORE_CXX_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/nanones-core/core/cartridge/mapper.cpp")
+
+if(TESTS)
+    function(add_nanones_test TEST_NAME)
+        add_executable(${TEST_NAME} ${ARGN})
+
+        target_include_directories(${TEST_NAME} PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/nanones-core"
+        )
+
+        target_compile_options(${TEST_NAME} PRIVATE
+            $<$<C_COMPILER_ID:GNU,Clang>:-O3;-march=native>
+            $<$<CXX_COMPILER_ID:GNU,Clang>:-O3;-march=native>
+            $<$<C_COMPILER_ID:MSVC>:/O2>
+            $<$<CXX_COMPILER_ID:MSVC>:/O2>
+        )
+
+        if(UNIX)
+            target_link_libraries(${TEST_NAME} PRIVATE m)
+        endif()
+    endfunction()
+
+    add_nanones_test(
+        nestest
+        tests/nestest.c
+        nanones-core/core/cpu.c
+    )
+
+    add_nanones_test(
+        nanones-performance
+        tests/performance.c
+        ${CORE_C_SOURCES}
+        ${CORE_CXX_SOURCES}
+    )
+
+    add_custom_target(run-tests
+        COMMAND bash -c
+            "set -e; for test in \"$@\"; do echo; echo \"========== RUNNING: $test ==========\"; \"$test\"; echo; echo \"========== PASSED: $test ==========\"; sleep 1; done; echo; echo '========== ALL TESTS PASSED =========='"
+            --
+            "$<TARGET_FILE:nestest>"
+            "$<TARGET_FILE:nanones-performance>"
+        DEPENDS
+            nestest
+            nanones-performance
+        USES_TERMINAL
+        VERBATIM
+    )
+
+    return()
+endif()
 
 if(BUILD_SHARED_CORE)
     add_library(nanones SHARED ${CORE_C_SOURCES} ${CORE_CXX_SOURCES})
