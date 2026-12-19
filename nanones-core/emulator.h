@@ -1,9 +1,13 @@
 #ifndef EMULATOR_H
 #define EMULATOR_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include "core/types.h"
 
-#define NES_EMULATOR_CORE_VERSION "0.1.0"
+#define NES_EMULATOR_CORE_VERSION "25.12.19"
 #define NES_EMULATOR_CORE_NAME "nanoNES_core"
 
 typedef u32 framebuffer[61440];
@@ -82,5 +86,9 @@ void NesEmulator_force_region(NesEmulator *emulator, NesRegion region);
 bool NesEmulator_is_jammed(NesEmulator *emulator);
 void NesEmulator_clock(NesEmulator *emulator);
 u16  NesEmulator_get_current_mapper(NesEmulator *emulator);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

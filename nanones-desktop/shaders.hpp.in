@@ -1,0 +1,12 @@
+#pragma once
+
+namespace Shaders {
+
+inline constexpr const char *Vertex = R"SHADER(
+@VERTEX_SHADER@
+)SHADER";
+
+inline constexpr const char *Fragment = R"SHADER(
+@FRAGMENT_SHADER@
+)SHADER";
+}

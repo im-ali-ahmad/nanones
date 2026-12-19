@@ -1,0 +1,372 @@
+#include "emulator_runtime.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+
+EmulatorRuntime *EmulatorRuntime::active_ = nullptr;
+
+EmulatorRuntime::EmulatorRuntime()
+    : frame_(PixelCount, 0xff000000u) {
+  active_ = this;
+}
+
+EmulatorRuntime::~EmulatorRuntime() {
+  stop();
+  if (emulator_) {
+    NesEmulator_unload(emulator_);
+    emulator_ = nullptr;
+  }
+  if (active_ == this) {
+    active_ = nullptr;
+  }
+}
+
+bool EmulatorRuntime::initialize() {
+  if (emulator_) {
+    return true;
+  }
+  emulator_ = NesEmulator_new(48000, audio_callback, frame_callback);
+  return emulator_ != nullptr;
+}
+
+bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
+  if (!path || !*path || !initialize()) {
+    error = "Could not initialize the emulator.";
+    return false;
+  }
+
+  stop();
+
+  if (loaded_.load(std::memory_order_acquire)) {
+    NesEmulator_unload(emulator_);
+    loaded_.store(false, std::memory_order_release);
+  }
+
+  const char *core_error = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(core_mutex_);
+    if (region_override_ == 0) {
+      NesEmulator_force_region(emulator_, NTSC);
+    } else if (region_override_ == 1) {
+      NesEmulator_force_region(emulator_, PAL);
+    } else if (region_override_ == 2) {
+      NesEmulator_force_region(emulator_, DENDY);
+    } else {
+      emulator_->forced_region_given = false;
+    }
+
+    NesEmulator_load_game_file(
+      emulator_, const_cast<char *>(path), &core_error
+    );
+    if (!core_error) {
+      NesEmulator_change_audio_rate(emulator_, 48000.0 * speed_.load());
+    }
+  }
+
+  if (core_error) {
+    error = core_error;
+    return false;
+  }
+
+  if (!std::isfinite(emulator_->FRAME_RATE) || emulator_->FRAME_RATE <= 0.0) {
+    error = "The ROM reported an invalid frame rate.";
+    NesEmulator_unload(emulator_);
+    return false;
+  }
+
+  frame_count_.store(0, std::memory_order_relaxed);
+  next_deadline_ns_ = 0;
+  update_period();
+  loaded_.store(true, std::memory_order_release);
+  running_.store(true, std::memory_order_release);
+  paused_.store(false, std::memory_order_release);
+  worker_ = std::thread(&EmulatorRuntime::worker, this);
+  return true;
+}
+
+void EmulatorRuntime::stop() {
+  running_.store(false, std::memory_order_release);
+  if (worker_.joinable()) {
+    worker_.join();
+  }
+}
+
+void EmulatorRuntime::set_paused(bool value) {
+  paused_.store(value, std::memory_order_release);
+  if (!value) {
+    next_deadline_ns_ = 0;
+  }
+}
+
+bool EmulatorRuntime::paused() const {
+  return paused_.load(std::memory_order_acquire);
+}
+
+bool EmulatorRuntime::loaded() const {
+  return loaded_.load(std::memory_order_acquire);
+}
+
+void EmulatorRuntime::set_max_mode(bool value) {
+  max_mode_.store(value, std::memory_order_release);
+  next_deadline_ns_ = 0;
+  update_period();
+}
+
+bool EmulatorRuntime::max_mode() const {
+  return max_mode_.load(std::memory_order_acquire);
+}
+
+void EmulatorRuntime::set_speed(float value) {
+  speed_.store(std::clamp(value, 0.5f, 4.0f), std::memory_order_release);
+  next_deadline_ns_ = 0;
+  update_period();
+  if (emulator_ && loaded()) {
+    std::lock_guard<std::mutex> lock(core_mutex_);
+    NesEmulator_change_audio_rate(emulator_, 48000.0 * speed_.load());
+  }
+}
+
+float EmulatorRuntime::speed() const {
+  return speed_.load(std::memory_order_acquire);
+}
+
+void EmulatorRuntime::set_audio_enabled(bool enabled) {
+  audio_enabled_.store(enabled, std::memory_order_release);
+}
+
+void EmulatorRuntime::set_button(
+  bool player_two, NesButton button, bool pressed
+) {
+  if (!emulator_ || !loaded()) {
+    return;
+  }
+  std::lock_guard<std::mutex> lock(core_mutex_);
+  NesEmulator_set_button_state(emulator_, player_two, button, pressed);
+}
+
+void EmulatorRuntime::reset(bool hard) {
+  if (!emulator_ || !loaded()) {
+    return;
+  }
+  std::lock_guard<std::mutex> lock(core_mutex_);
+  if (hard) {
+    NesEmulator_hard_reset(emulator_);
+  } else {
+    NesEmulator_soft_reset(emulator_);
+  }
+}
+
+void EmulatorRuntime::force_region(int region) {
+  region_override_ = region;
+  if (!emulator_ || !loaded()) {
+    return;
+  }
+  std::lock_guard<std::mutex> lock(core_mutex_);
+  if (region == 0) {
+    NesEmulator_force_region(emulator_, NTSC);
+  } else if (region == 1) {
+    NesEmulator_force_region(emulator_, PAL);
+  } else if (region == 2) {
+    NesEmulator_force_region(emulator_, DENDY);
+  } else {
+    emulator_->forced_region_given = false;
+  }
+}
+
+bool EmulatorRuntime::save_state(const char *path) {
+  if (!path || !loaded()) {
+    return false;
+  }
+
+  std::vector<uint8_t> data;
+  {
+    std::lock_guard<std::mutex> lock(core_mutex_);
+    const size amount = NesEmulator_get_save_data_size(emulator_);
+    data.resize(amount);
+    if (!NesEmulator_get_save_data(emulator_, data.data(), amount)) {
+      return false;
+    }
+  }
+
+  std::ofstream file(path, std::ios::binary);
+  if (!file) {
+    return false;
+  }
+  file.write(
+    reinterpret_cast<const char *>(data.data()),
+    static_cast<std::streamsize>(data.size())
+  );
+  return static_cast<bool>(file);
+}
+
+bool EmulatorRuntime::load_state(const char *path) {
+  if (!path || !loaded()) {
+    return false;
+  }
+
+  std::ifstream file(path, std::ios::binary | std::ios::ate);
+  if (!file) {
+    return false;
+  }
+  const auto length = file.tellg();
+  if (length <= 0) {
+    return false;
+  }
+
+  std::vector<uint8_t> data(static_cast<size_t>(length));
+  file.seekg(0);
+  file.read(reinterpret_cast<char *>(data.data()), length);
+  if (!file) {
+    return false;
+  }
+
+  std::lock_guard<std::mutex> lock(core_mutex_);
+  return NesEmulator_load_save_data(emulator_, data.data(), data.size());
+}
+
+void EmulatorRuntime::copy_frame(uint32_t *destination) {
+  if (!destination) {
+    return;
+  }
+  std::lock_guard<std::mutex> lock(frame_mutex_);
+  std::memcpy(destination, frame_.data(), PixelCount * sizeof(uint32_t));
+}
+
+uint64_t EmulatorRuntime::frame_count() const {
+  return frame_count_.load(std::memory_order_relaxed);
+}
+
+double EmulatorRuntime::frame_rate() const {
+  return emulator_ ? emulator_->FRAME_RATE : 0.0;
+}
+
+int EmulatorRuntime::mapper() const {
+  if (!emulator_ || !loaded()) {
+    return -1;
+  }
+  std::lock_guard<std::mutex> lock(core_mutex_);
+  return static_cast<int>(NesEmulator_get_current_mapper(emulator_));
+}
+
+bool EmulatorRuntime::jammed() const {
+  if (!emulator_ || !loaded()) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(core_mutex_);
+  return NesEmulator_is_jammed(emulator_);
+}
+
+NesEmulator *EmulatorRuntime::instance() const {
+  return emulator_;
+}
+
+void EmulatorRuntime::audio_callback(f64 sample) {
+  if (active_) {
+    active_->on_audio(sample);
+  }
+}
+
+void EmulatorRuntime::frame_callback(framebuffer buffer) {
+  if (active_) {
+    active_->on_frame(buffer);
+  }
+}
+
+void EmulatorRuntime::on_audio(f64 sample) {
+  if (!audio_enabled_.load(std::memory_order_relaxed)) {
+    return;
+  }
+  extern void nanones_audio_push(float sample);
+  nanones_audio_push(static_cast<float>(sample));
+}
+
+void EmulatorRuntime::on_frame(framebuffer buffer) {
+  if (buffer) {
+    std::lock_guard<std::mutex> lock(frame_mutex_);
+    std::memcpy(frame_.data(), buffer, PixelCount * sizeof(uint32_t));
+  }
+  frame_count_.fetch_add(1, std::memory_order_relaxed);
+  pace_frame();
+}
+
+void EmulatorRuntime::worker() {
+  while (running_.load(std::memory_order_acquire)) {
+    if (paused_.load(std::memory_order_acquire)) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      continue;
+    }
+
+    {
+      std::lock_guard<std::mutex> lock(core_mutex_);
+      NesEmulator_clock(emulator_);
+      if (NesEmulator_is_jammed(emulator_)) {
+        paused_.store(true, std::memory_order_release);
+      }
+    }
+  }
+}
+
+void EmulatorRuntime::pace_frame() {
+  if (max_mode_.load(std::memory_order_relaxed)) {
+    return;
+  }
+
+  const int64_t period = frame_period_ns_.load(std::memory_order_relaxed);
+  if (period <= 0) {
+    return;
+  }
+
+  using clock       = std::chrono::steady_clock;
+  const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        clock::now().time_since_epoch()
+  )
+                        .count();
+
+  if (next_deadline_ns_ == 0) {
+    next_deadline_ns_ = now + period;
+  } else {
+    next_deadline_ns_ += period;
+  }
+
+  if (now > next_deadline_ns_ + period * 2) {
+    next_deadline_ns_ = now + period;
+  }
+
+  while (running_.load(std::memory_order_relaxed) &&
+         !paused_.load(std::memory_order_relaxed) &&
+         !max_mode_.load(std::memory_order_relaxed)) {
+    const int64_t current =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(
+        clock::now().time_since_epoch()
+      )
+        .count();
+    const int64_t remaining = next_deadline_ns_ - current;
+    if (remaining <= 0) {
+      break;
+    }
+    if (remaining > 2000000) {
+      std::this_thread::sleep_for(std::chrono::nanoseconds(remaining - 500000));
+    } else {
+      std::this_thread::yield();
+    }
+  }
+}
+
+void EmulatorRuntime::update_period() {
+  if (!emulator_ || max_mode_.load(std::memory_order_relaxed)) {
+    frame_period_ns_.store(0, std::memory_order_relaxed);
+    return;
+  }
+  const double rate =
+    emulator_->FRAME_RATE * speed_.load(std::memory_order_relaxed);
+  if (!std::isfinite(rate) || rate <= 0.0) {
+    frame_period_ns_.store(0, std::memory_order_relaxed);
+    return;
+  }
+  frame_period_ns_.store(
+    static_cast<int64_t>(1000000000.0 / rate), std::memory_order_relaxed
+  );
+}
