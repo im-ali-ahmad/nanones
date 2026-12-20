@@ -6,6 +6,7 @@
 #include <GL/glext.h>
 #include <backends/imgui_impl_opengl3.h>
 #include <backends/imgui_impl_sdl3.h>
+#include <filesystem>
 #include <imgui.h>
 #include <vector>
 
@@ -33,6 +34,57 @@ rom_dialog_callback(void *userdata, const char *const *filelist, int) {
     app->load_rom(filelist[0]);
   }
 }
+
+static std::string g_imgui_ini_path;
+
+static const char *kDefaultImGuiIni = R"INI(
+[Window][WindowOverViewport_11111111]
+Pos=0,19
+Size=1000,781
+Collapsed=0
+LastUsed=20261220
+
+[Window][Debug##Default]
+Pos=60,60
+Size=400,400
+Collapsed=0
+LastUsed=20261220
+
+[Window][Emulator]
+Pos=0,19
+Size=825,718
+Collapsed=0
+DockId=0x00000001,0
+LastUsed=20261220
+
+[Window][Performance]
+Pos=827,19
+Size=173,718
+Collapsed=0
+DockId=0x00000002,0
+LastUsed=20261220
+
+[Window][Settings]
+Pos=60,60
+Size=218,644
+Collapsed=0
+LastUsed=20261220
+
+[Window][About nanoNES]
+Pos=60,60
+Size=364,258
+Collapsed=0
+LastUsed=20261220
+
+[Docking][Data]
+DockSpace       ID=0x08BD597D Window=0x1BBC0F80 Pos=0,19 Size=1000,781 Split=Y Selected=0x4B07C626
+  DockNode      ID=0x00000005 Parent=0x08BD597D SizeRef=1000,718 Split=Y
+    DockNode    ID=0x00000003 Parent=0x00000005 SizeRef=1000,712 Split=X
+      DockNode  ID=0x00000001 Parent=0x00000003 SizeRef=825,781 CentralNode=1 Selected=0x4B07C626
+      DockNode  ID=0x00000002 Parent=0x00000003 SizeRef=173,781 Selected=0x726D8899
+    DockNode    ID=0x00000004 Parent=0x00000005 SizeRef=1000,67 Selected=0x96319633
+  DockNode      ID=0x00000006 Parent=0x08BD597D SizeRef=1000,61 Selected=0x96319633
+)INI";
 
 bool Application::initialize() {
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
@@ -77,6 +129,25 @@ bool Application::initialize() {
   ImGuiIO &io = ImGui::GetIO();
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+  char *pref_path = SDL_GetPrefPath("nanoNES", "nanoNES");
+  if (pref_path) {
+    std::filesystem::path ini_file =
+      std::filesystem::path(pref_path) / "imgui.ini";
+    SDL_free(pref_path);
+    g_imgui_ini_path = ini_file.string();
+    io.IniFilename   = g_imgui_ini_path.c_str();
+    if (std::filesystem::exists(ini_file)) {
+      ImGui::LoadIniSettingsFromDisk(g_imgui_ini_path.c_str());
+    } else {
+      ImGui::LoadIniSettingsFromMemory(kDefaultImGuiIni);
+      ImGui::SaveIniSettingsToDisk(g_imgui_ini_path.c_str());
+    }
+  } else {
+    io.IniFilename = nullptr;
+    ImGui::LoadIniSettingsFromMemory(kDefaultImGuiIni);
+  }
+
   ImGui::StyleColorsDark();
   ImGuiStyle &style       = ImGui::GetStyle();
   style.WindowRounding    = 3.0f;

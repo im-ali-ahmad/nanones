@@ -2,41 +2,38 @@
 
 # nanoNES
 
-nanoNES is an NES emulator written in C and C++ with a GTK 3 desktop
-frontend. It renders with Cairo and produces audio through SDL2.
+nanoNES is a cross-platform NES emulator written in C and C++ with a Dear ImGui desktop frontend. It renders using OpenGL 3.3 and handles windowing, input, and audio through SDL3.
 
 ## Features
 
-- GTK 3 desktop application for Linux
-- iNES and NES 2.0 ROM loading
-- NTSC, PAL, and Dendy timing modes
-- NROM, MMC1, UNROM/UxROM, CNROM, MMC3, MMC5, AxROM, and VRC2A mappers
-- 4:3, fit-to-window, and integer scaling
-- Optional bilinear and CRT-style filtering
-- 0.5x through 4x emulation speed
-- Pause, soft reset, and hard reset
-- Two configurable keyboard controller layouts
-- Battery-backed save import and export
-- Command-line options for ROM, region, volume, speed, and CRT mode
+- Cross-platform desktop application for Linux, macOS, and Windows.
+- SDL3, OpenGL 3.3, and Dear ImGui desktop frontend.
+- Dockable interface with Emulator Viewport, Performance Monitor, and Settings panels.
+- iNES and NES 2.0 ROM loading.
+- NTSC, PAL, and Dendy timing modes.
+- NROM, MMC1, UNROM/UxROM, CNROM, MMC3, MMC5, AxROM, and VRC2A mappers.
+- Configurable aspect ratio, scaling, and display filtering.
+- Emulation speed control, pause, soft reset, and hard reset.
+- Two-player keyboard controls and SDL3 gamepad support.
+- Battery-backed save import and export.
 
 ## Building
 
-The project uses CMake. The default build produces both the `nanones` shared
-library and the GTK desktop executable.
+The project uses CMake. The default build produces both the `nanones` core library and the `nanones-desktop` executable.
 
 ### Linux
 
-Ubuntu or Debian:
+**Ubuntu or Debian:**
 
 ```sh
 sudo apt update
-sudo apt install build-essential cmake g++ pkg-config libgtk-3-dev libsdl2-dev
+sudo apt install build-essential cmake g++ pkg-config libsdl3-dev libgl-dev
 ```
 
-Arch Linux:
+**Arch Linux:**
 
 ```sh
-sudo pacman -S base-devel cmake gtk3 sdl2
+sudo pacman -S base-devel cmake sdl3 mesa
 ```
 
 Build in the repository root:
@@ -58,15 +55,14 @@ To install into a custom prefix:
 cmake --install build --prefix "$HOME/.local"
 ```
 
-The installed executable is `nanones`. Make sure `$HOME/.local/bin` is in
-`PATH`.
+Make sure `$HOME/.local/bin` is in your `PATH`.
 
 ### macOS
 
-Install CMake and the development packages with Homebrew:
+Install CMake and SDL3 using Homebrew:
 
 ```sh
-brew install cmake pkg-config gtk+3 sdl2
+brew install cmake sdl3
 ```
 
 Build:
@@ -76,19 +72,27 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
 
-Running the macOS application bundle depends on your installed build tools
-and package paths. Native macOS packaging is included in the CMake target,
-but it is not an official prebuilt distribution.
+### Windows
 
-### Core-only build
+Install CMake, a C23/C++23 toolchain (MSVC or MinGW), and SDL3.
 
-To build only the emulator library, without GTK or SDL2:
+Configure and build from the repository root:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+```
+
+## Core-only build
+
+To build only the emulator library without SDL3 or OpenGL:
 
 ```sh
 cmake -S . -B build-core \
-  -DBUILD_CORE_ONLY=ON \
-  -DBUILD_SHARED_CORE=ON \
-  -DCMAKE_BUILD_TYPE=Release
+    -DBUILD_CORE_ONLY=ON \
+    -DBUILD_SHARED_CORE=ON \
+    -DCMAKE_BUILD_TYPE=Release
+
 cmake --build build-core --parallel
 ```
 
@@ -96,55 +100,53 @@ To build the core as a static library:
 
 ```sh
 cmake -S . -B build-core \
-  -DBUILD_CORE_ONLY=ON \
-  -DBUILD_SHARED_CORE=OFF \
-  -DCMAKE_BUILD_TYPE=Release
+    -DBUILD_CORE_ONLY=ON \
+    -DBUILD_SHARED_CORE=OFF \
+    -DCMAKE_BUILD_TYPE=Release
+
 cmake --build build-core --parallel
 ```
 
-The core-only build still requires a C11 C compiler and C++17 C++ compiler.
+The core-only build requires a C23 C compiler and a C++23 C++ compiler.
 
 ## Running
 
-Open a ROM from the GTK interface:
+Launch the desktop application:
 
 ```sh
 ./build/bin/nanones
 ```
 
-Choose **File > Open ROM...** or pass a ROM path on the command line:
+Open a ROM using **File > Open ROM...** or pass a ROM path on the command line:
 
 ```sh
 ./build/bin/nanones game.nes
 ```
 
-Supported command-line options:
+## UI Layout & Configuration
 
-```text
---region <ntsc|pal|dendy>  Force the emulated region
---crt                      Enable the CRT filter
---volume <0-150>           Set audio volume percentage
---speed <0.5|1|2|3|4>      Set emulation speed
---help                     Show help
-```
+nanoNES uses Dear ImGui's docking interface. The desktop application provides dockable panels, including:
 
-Examples:
+- **Emulator Viewport** - Displays the emulated NES screen.
+- **Performance Monitor** - Displays emulator performance information.
+- **Settings** - Provides emulator configuration options.
 
-```sh
-./build/bin/nanones game.nes --region pal
-./build/bin/nanones game.nes --crt --volume 120
-./build/bin/nanones game.nes --speed 2
-```
+Window layout and docking state are automatically saved to `imgui.ini` inside the platform's user preference directory using SDL3's `SDL_GetPrefPath("nanoNES", "nanoNES")`.
 
-Use `--` before a ROM filename if it should be treated as a positional
-argument rather than an option.
+Default locations:
+
+- Linux: `~/.local/share/nanoNES/nanoNES/imgui.ini`
+- macOS: `~/Library/Application Support/nanoNES/nanoNES/imgui.ini`
+- Windows: `%APPDATA%\nanoNES\nanoNES\imgui.ini`
+
+Delete `imgui.ini` from the corresponding directory to reset the UI layout to its defaults.
 
 ## Controls
 
 ### Default keyboard controls
 
 | Button | Player 1    | Player 2 |
-| ------ | ----------- | -------- |
+| :----- | :---------- | :------- |
 | A      | Q           | A        |
 | B      | W           | S        |
 | Select | I           | J        |
@@ -154,32 +156,15 @@ argument rather than an option.
 | Left   | Arrow Left  | C        |
 | Right  | Arrow Right | B        |
 
-Controls are remappable in **Preferences > Controls**.
-
-| Shortcut | Action           |
-| -------- | ---------------- |
-| Space    | Pause or resume  |
-| F5       | Soft reset       |
-| F6       | Hard reset       |
-| Escape   | Leave fullscreen |
-
-Key mappings are stored in:
-
-- Linux: `~/.config/nes-gtk/keymap.ini`
-- macOS: `~/Library/Application Support/nes-gtk/keymap.ini` when that is the
-  process's resolved user config directory
-- Windows: `%LOCALAPPDATA%\nes-gtk\keymap.ini`
-
-The application uses GLib's user configuration directory rather than a
-hard-coded platform path.
+SDL3 gamepads are also supported.
 
 ## Battery saves
 
-Use **File > Import battery save...** and **File > Export battery save...**.
+Use **File > Import Save...** and **File > Export Save...** from the menu bar to import or back up cartridge save data.
 
-The save buffer is the cartridge's PRG nonvolatile RAM followed by its CHR
-nonvolatile RAM. Imported data must exactly match the loaded cartridge's save
-size. Keep save files paired with their matching ROM.
+The save buffer consists of the cartridge's PRG nonvolatile RAM followed by its CHR nonvolatile RAM.
+
+Imported data must exactly match the loaded cartridge's save size. Keep save files paired with their corresponding ROMs.
 
 ## Emulator library API
 
@@ -200,6 +185,7 @@ NesEmulator *emu = NesEmulator_new(
 
 const char *error = NULL;
 NesEmulator_load_game_file(emu, "game.nes", &error);
+
 if (error) {
     /* Handle the cartridge-loading error. */
 }
@@ -209,11 +195,9 @@ NesEmulator_clock(emu);
 NesEmulator_dump(emu);
 ```
 
-`NesEmulator_load_game_data` takes a `NesROM` buffer and frees `rom.data`
-after attempting to load it. Callers must therefore not free or reuse that
-buffer themselves.
+`NesEmulator_load_game_data` takes a `NesROM` buffer and frees `rom.data` after attempting to load it. Callers must therefore not free or reuse that buffer themselves.
 
-Notable API functions:
+### Notable API functions
 
 - `NesEmulator_load_game_file`
 - `NesEmulator_load_game_data`
@@ -233,17 +217,16 @@ Notable API functions:
 - `NesEmulator_get_save_data`
 - `NesEmulator_load_save_data`
 
-For save data, get the exact size with
-`NesEmulator_get_save_data_size`. A zero result means that the cartridge has
-no battery-backed save area.
+For save data, retrieve the exact size using `NesEmulator_get_save_data_size`. A zero result means that the cartridge has no battery-backed save area.
 
 ## Cartridge support
 
-The cartridge parser supports iNES and NES 2.0 headers. Implemented mappers
-are:
+The cartridge parser supports iNES and NES 2.0 headers.
+
+Implemented mappers:
 
 | Mapper number | Implementation |
-| ------------- | -------------- |
+| :------------ | :------------- |
 | 000 (`0x000`) | NROM           |
 | 001 (`0x001`) | MMC1           |
 | 002 (`0x002`) | UNROM/UxROM    |
@@ -257,29 +240,26 @@ Unsupported mapper numbers are rejected when the ROM is loaded.
 
 ## Project layout
 
-- [nanones-gtk/main.c](nanones-gtk/main.c) - GTK desktop application and SDL2
-  audio
-- [nanones-core/emulator.c](nanones-core/emulator.c) and
-  [nanones-core/emulator.h](nanones-core/emulator.h) - public emulator API
-- [nanones-core/core/](nanones-core/core/) - CPU, PPU, APU, memory, cartridge,
-  and mapper implementations
-- [tests/nestest.c](tests/nestest.c) - CPU nestest reference test
-- [tests/performance.c](tests/performance.c) - emulator performance probe
-- [test-roms/](test-roms/) - diagnostic and test ROM collection
-- [assets/](assets/) - application and test assets
+- [nanones-desktop/](nanones-desktop/) - SDL3, OpenGL 3.3, and Dear ImGui desktop frontend.
+- [nanones-core/emulator.c](nanones-core/emulator.c) and [nanones-core/emulator.h](nanones-core/emulator.h) - Public C23 emulator API.
+- [nanones-core/core/](nanones-core/core/) - CPU, PPU, APU, memory, cartridge, and mapper implementations.
+- [tests/nestest.c](tests/nestest.c) - CPU nestest reference test.
+- [tests/performance.c](tests/performance.c) - Emulator performance probe.
+- [test-roms/](test-roms/) - Diagnostic and test ROM collection.
+- [assets/](assets/) - Application and test assets.
 
 ## Tests
 
-The repository includes test sources, but they are not registered as CTest
-targets. To compile the standalone nestest utility with Clang:
+The repository includes standalone test sources.
+
+To compile the nestest utility with Clang:
 
 ```sh
 clang -O3 -std=c23 tests/nestest.c nanones-core/core/cpu.c -I. -o nestest
 ./nestest
 ```
 
-The nestest utility requires C23 `#embed` support and is intended to validate
-CPU instruction behavior against the bundled reference log.
+The nestest utility requires C23 `#embed` support and validates CPU instruction behavior against the bundled reference log.
 
 ## License
 

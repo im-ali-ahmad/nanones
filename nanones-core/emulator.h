@@ -7,8 +7,7 @@ extern "C" {
 
 #include "core/types.h"
 
-#define NES_EMULATOR_CORE_VERSION "25.12.19"
-#define NES_EMULATOR_CORE_NAME "nanoNES_core"
+#define NANONES_CORE_VERSION "26.12.20-1"
 
 typedef u32 framebuffer[61440];
 

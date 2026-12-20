@@ -1,7 +1,7 @@
 #include "application.hpp"
 
-#include <algorithm>
 #include <imgui.h>
+#include <nanones/emulator.h>
 
 void Application::render_ui() {
   ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
@@ -109,22 +109,51 @@ void Application::render_ui() {
   }
 
   if (show_about_) {
-    ImGui::Begin("About nanoNES", &show_about_);
-    ImGui::TextUnformatted("nanoNES");
-    ImGui::TextUnformatted("SDL3 + OpenGL + Dear ImGui");
-    ImGui::TextUnformatted("C11 emulation core");
-    ImGui::End();
-  }
+    if (
+      ImGui::Begin("About nanoNES", &show_about_, ImGuiWindowFlags_NoResize)
+    ) {
+      ImGui::TextUnformatted("nanoNES");
+      ImGui::TextDisabled("Cycle-accurate NES Emulator & Desktop Frontend");
+      ImGui::Separator();
+      ImGui::Spacing();
 
-  if (!status_.empty()) {
-    ImGui::SetNextWindowBgAlpha(0.75f);
-    ImGui::Begin(
-      "Status",
-      nullptr,
-      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration |
-        ImGuiWindowFlags_NoSavedSettings
-    );
-    ImGui::TextUnformatted(status_.c_str());
+      if (
+        ImGui::BeginTable("AboutVersions", 2, ImGuiTableFlags_SizingFixedFit)
+      ) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("Desktop Version:");
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(NANONES_DESKTOP_VERSION);
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("Core Version:");
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(NANONES_CORE_VERSION);
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("License:");
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted("MIT License");
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("Backends:");
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted("SDL3 + OpenGL 3.3 + Dear ImGui");
+        ImGui::EndTable();
+      }
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+      ImGui::TextWrapped(
+        "Cross-platform Nintendo Entertainment System emulator built in C/C++."
+      );
+    }
+
     ImGui::End();
   }
 }

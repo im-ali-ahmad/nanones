@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <string>
 
+#define NANONES_DESKTOP_VERSION "26.12.20-1"
+
 class Application {
 public:
   bool initialize();
