@@ -136,8 +136,10 @@ bool Renderer::initialize() {
     GL_UNSIGNED_BYTE,
     nullptr
   );
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
   glGenFramebuffers(1, &framebuffer_);
   glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
@@ -154,7 +156,7 @@ bool Renderer::initialize() {
 
   texture_uniform_ = glGetUniformLocation(program_, "u_texture");
   crt_uniform_     = glGetUniformLocation(program_, "u_crt");
-  initialized_    = true;
+  initialized_     = true;
   return true;
 }
 
@@ -173,8 +175,8 @@ void Renderer::shutdown() {
     glDeleteTextures(1, &output_texture_);
   program_ = input_texture_ = output_texture_ = framebuffer_ = vao_ = vbo_ = 0;
   texture_uniform_ = crt_uniform_ = -1;
-  filter_initialized_ = false;
-  initialized_ = false;
+  filter_initialized_             = false;
+  initialized_                    = false;
 }
 
 void Renderer::upload(const uint32_t *pixels) {
@@ -200,6 +202,18 @@ void Renderer::render(bool crt, bool smooth) {
   if (!initialized_) {
     return;
   }
+  if (!filter_initialized_ || smooth_filter_ != smooth) {
+    const GLint filter = smooth ? GL_LINEAR : GL_NEAREST;
+    glBindTexture(GL_TEXTURE_2D, input_texture_);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glBindTexture(GL_TEXTURE_2D, output_texture_);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    smooth_filter_      = smooth;
+    filter_initialized_ = true;
+  }
+
   glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
   glViewport(0, 0, EmulatorRuntime::Width, EmulatorRuntime::Height);
   glDisable(GL_BLEND);
@@ -207,13 +221,6 @@ void Renderer::render(bool crt, bool smooth) {
   glUseProgram(program_);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, input_texture_);
-  if (!filter_initialized_ || smooth_filter_ != smooth) {
-    const GLint filter = smooth ? GL_LINEAR : GL_NEAREST;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-    smooth_filter_ = smooth;
-    filter_initialized_ = true;
-  }
   glUniform1i(texture_uniform_, 0);
   glUniform1i(crt_uniform_, crt ? 1 : 0);
   glBindVertexArray(vao_);
@@ -227,9 +234,8 @@ void Renderer::draw_imgui_image(
   float available_width, float available_height, bool integer_scale
 ) {
   constexpr float display_width = EmulatorRuntime::Height * (4.0f / 3.0f);
-  float scale = std::min(
-    available_width / display_width,
-    available_height / EmulatorRuntime::Height
+  float           scale         = std::min(
+    available_width / display_width, available_height / EmulatorRuntime::Height
   );
   if (integer_scale && scale >= 1.0f)
     scale = std::floor(scale);
@@ -242,9 +248,15 @@ void Renderer::draw_imgui_image(
     cursor.x + (available_width - size.x) * 0.5f,
     cursor.y + (available_height - size.y) * 0.5f
   ));
+
+  ImDrawList *draw_list = ImGui::GetWindowDrawList();
+  draw_list->AddCallback(
+    [](const ImDrawList *, const ImDrawCmd *) { glBindSampler(0, 0); }, nullptr
+  );
   ImGui::Image(
     (ImTextureID)(intptr_t)output_texture_, size, ImVec2(0, 1), ImVec2(1, 0)
   );
+  draw_list->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 }
 
 unsigned int Renderer::output_texture() const {

@@ -17,6 +17,13 @@ nanoNES is a cross-platform NES emulator written in C and C++ with a Dear ImGui 
 - Two-player keyboard controls and SDL3 gamepad support.
 - Battery-backed save import and export.
 
+## Performance
+
+The tests were done on AMD Ryzen 3 7330U Laptop.
+
+- **450+ FPS** in performance test.
+- **250+ FPS** in 'Max' mode in app.
+
 ## Building
 
 The project uses CMake. The default build produces both the `nanones` core library and the `nanones-desktop` executable.

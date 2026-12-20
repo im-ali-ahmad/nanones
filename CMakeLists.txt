@@ -182,7 +182,7 @@ if(TESTS)
     )
 
     add_custom_target(run-tests
-        COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure
+        COMMAND "${CMAKE_CTEST_COMMAND}"
         DEPENDS nestest nanones-performance
         USES_TERMINAL
         VERBATIM
