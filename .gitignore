@@ -1,8 +1,8 @@
 .cache/
 .vscode/
+target/
 build/
-build-tests/
 
-compile-commands.json
+compile_commands.json
 tester.py
 run.zsh
