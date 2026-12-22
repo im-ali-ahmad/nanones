@@ -7,7 +7,7 @@ extern "C" {
 
 #include "core/types.h"
 
-#define NANONES_CORE_VERSION "26.12.20-1"
+#define NANONES_CORE_VERSION "26.12.21-1"
 
 typedef u32 framebuffer[61440];
 
@@ -65,12 +65,8 @@ void NesEmulator_dump(NesEmulator *emulator);
 bool NesEmulator_is_loaded(NesEmulator *emulator);
 f64  NesEmulator_get_frame_rate(NesEmulator *emulator);
 
-size NesEmulator_get_save_data_size(NesEmulator *emulator);
-bool NesEmulator_get_save_data(NesEmulator *emulator, u8 *data, size qty);
-
-bool NesEmulator_load_save_data(
-  NesEmulator *emulator, const u8 *data, size qty
-);
+void NesEmulator_get_save_data(NesEmulator *emulator, u8 **data, size *qty);
+bool NesEmulator_load_save_data(NesEmulator *emulator, u8 *data, size qty);
 
 void NesEmulator_set_button_state(
   NesEmulator *emulator, bool player_2, NesButton button, bool state

@@ -281,6 +281,10 @@ public:
     if (write_inhibit)
       write_inhibit--;
   }
+
+  void get_save_data(u8 **data, size *qty) override {}
+
+  bool load_save_data(u8 *data, size qty) override { return false; }
 };
 
 #endif

@@ -45,4 +45,7 @@ void Cartridge_latch(NesCartridge *cartridge, u8 val);
 
 void Cartridge_cpu_step(NesCartridge *cartridge);
 
+void Cartridge_get_save_data(NesCartridge *cart, u8 **data, size *qty);
+bool Cartridge_load_save_data(NesCartridge *cart, u8 *data, size qty);
+
 #endif

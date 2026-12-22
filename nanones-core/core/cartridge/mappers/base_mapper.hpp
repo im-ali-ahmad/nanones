@@ -66,6 +66,9 @@ public:
   virtual void latch(u8 val)    = 0;
 
   virtual void cpu_step() = 0;
+
+  virtual void get_save_data(u8 **data, size *qty) = 0;
+  virtual bool load_save_data(u8 *data, size qty)  = 0;
 };
 
 #endif

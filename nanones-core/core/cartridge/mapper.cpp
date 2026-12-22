@@ -94,3 +94,11 @@ void Mapper_cpu_step(struct Mapper *mapper) {
 void Mapper_dump(struct Mapper *mapper) {
   delete cast(mapper);
 }
+
+void Mapper_get_save_data(struct Mapper *mapper, u8 **data, size *qty) {
+  cast(mapper)->get_save_data(data, qty);
+}
+
+bool Mapper_load_save_data(struct Mapper *mapper, u8 *data, size qty) {
+  return cast(mapper)->load_save_data(data, qty);
+}

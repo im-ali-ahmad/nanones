@@ -1,5 +1,7 @@
 #include "cartridge.h"
 
+#include "core/cartridge/mapper.hpp"
+
 #include <string.h>
 
 #define HEADER_SIZE 16
@@ -392,4 +394,12 @@ void Cartridge_latch(NesCartridge *c, u8 val) {
 
 void Cartridge_cpu_step(NesCartridge *c) {
   Mapper_cpu_step(c->mapper);
+}
+
+void Cartridge_get_save_data(NesCartridge *cart, u8 **data, size *qty) {
+  Mapper_get_save_data(cart->mapper, data, qty);
+}
+
+bool Cartridge_load_save_data(NesCartridge *cart, u8 *data, size qty) {
+  return Mapper_load_save_data(cart->mapper, data, qty);
 }

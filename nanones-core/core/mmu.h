@@ -59,4 +59,7 @@ bool GlobalMemory_unload_NesCartridge(GlobalMemory *mem);
 void GlobalMemory_dump(GlobalMemory *mem);
 void GlobalMemory_run(GlobalMemory *mem);
 
+void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty);
+bool GLobalMemory_load_save_data(GlobalMemory *mem, u8 *data, size qty);
+
 #endif

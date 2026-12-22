@@ -514,3 +514,9 @@ void GlobalMemory_run(GlobalMemory *mem) {
     NesCPU_execute(mem->cpu);
   }
 }
+
+void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {}
+
+bool GLobalMemory_load_save_data(GlobalMemory *mem, u8 *data, size qty) {
+  return false;
+}

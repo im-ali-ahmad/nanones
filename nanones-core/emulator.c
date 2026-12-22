@@ -322,75 +322,23 @@ f64 NesEmulator_get_frame_rate(NesEmulator *emu) {
   return validate_emulator_full(emu) ? emu->FRAME_RATE : 0.0;
 }
 
-size NesEmulator_get_save_data_size(NesEmulator *emu) {
-  if (!validate_emulator_full(emu)) {
-    return 0;
-  }
-
-  size qty;
-  return save_data_size(emu->memory->cartridge, &qty) ? qty : 0;
+void NesEmulator_get_save_data(NesEmulator *emu, u8 **data, size *qty) {
+  if (validate_emulator_full(emu) || *qty < 8)
+    GLobalMemory_get_save_data(emu->memory, data, qty);
 }
 
-bool NesEmulator_get_save_data(NesEmulator *emu, u8 *data, size qty) {
+bool NesEmulator_load_save_data(NesEmulator *emu, u8 *data, size qty) {
   if (!validate_emulator_full(emu)) {
     return false;
   }
 
-  NesCartridge *cartridge = emu->memory->cartridge;
-  size          expected;
-
-  if (!save_data_size(cartridge, &expected)) {
+  if (
+    data[0] != 'n' || data[1] != 'a' || data[2] != 'n' || data[3] != 'o' ||
+    data[4] != 'N' || data[5] != 'E' || data[6] != 'S' || data[7] != 0x1A
+  )
     return false;
-  }
 
-  if (qty != expected || (expected && !data)) {
-    return false;
-  }
-
-  if (cartridge->prg.nvram.qty) {
-    memcpy(data, cartridge->prg.nvram.content, cartridge->prg.nvram.qty);
-  }
-
-  if (cartridge->chr.nvram.qty) {
-    memcpy(
-      data + cartridge->prg.nvram.qty,
-      cartridge->chr.nvram.content,
-      cartridge->chr.nvram.qty
-    );
-  }
-
-  return true;
-}
-
-bool NesEmulator_load_save_data(NesEmulator *emu, const u8 *data, size qty) {
-  if (!validate_emulator_full(emu)) {
-    return false;
-  }
-
-  NesCartridge *cartridge = emu->memory->cartridge;
-  size          expected;
-
-  if (!save_data_size(cartridge, &expected)) {
-    return false;
-  }
-
-  if (qty != expected || (expected && !data)) {
-    return false;
-  }
-
-  if (cartridge->prg.nvram.qty) {
-    memcpy(cartridge->prg.nvram.content, data, cartridge->prg.nvram.qty);
-  }
-
-  if (cartridge->chr.nvram.qty) {
-    memcpy(
-      cartridge->chr.nvram.content,
-      data + cartridge->prg.nvram.qty,
-      cartridge->chr.nvram.qty
-    );
-  }
-
-  return true;
+  return GLobalMemory_load_save_data(emu->memory, data, qty);
 }
 
 void NesEmulator_change_audio_rate(NesEmulator *emu, u32 rate) {

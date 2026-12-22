@@ -321,6 +321,10 @@ public:
     if (!a12_high && a12_low_cycles < IRQ_A12_FILTER)
       ++a12_low_cycles;
   }
+
+  void get_save_data(u8 **data, size *qty) override {}
+
+  bool load_save_data(u8 *data, size qty) override { return false; }
 };
 
 #endif

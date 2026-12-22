@@ -599,5 +599,9 @@ public:
       last_ppu_addr  = 0xFFFF;
     }
   }
+
+  void get_save_data(u8 **data, size *qty) override {}
+
+  bool load_save_data(u8 *data, size qty) override { return false; }
 };
 #endif
