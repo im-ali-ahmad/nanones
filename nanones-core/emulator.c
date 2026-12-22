@@ -68,18 +68,6 @@ static inline void set_error(const char **error, const char *message) {
   }
 }
 
-static inline bool save_data_size(NesCartridge *cartridge, size *qty) {
-  size prg_size = cartridge->prg.nvram.qty;
-  size chr_size = cartridge->chr.nvram.qty;
-
-  if (prg_size > SIZE_MAX - chr_size) {
-    return false;
-  }
-
-  *qty = prg_size + chr_size;
-  return true;
-}
-
 static inline void audioready(NesEmulator *emu, f64 sample) {
   emu->on_audio_ready(sample);
 }
@@ -323,12 +311,12 @@ f64 NesEmulator_get_frame_rate(NesEmulator *emu) {
 }
 
 void NesEmulator_get_save_data(NesEmulator *emu, u8 **data, size *qty) {
-  if (validate_emulator_full(emu) || *qty < 8)
+  if (validate_emulator_full(emu))
     GLobalMemory_get_save_data(emu->memory, data, qty);
 }
 
 bool NesEmulator_load_save_data(NesEmulator *emu, u8 *data, size qty) {
-  if (!validate_emulator_full(emu)) {
+  if (!validate_emulator_full(emu) || !data || qty < 8) {
     return false;
   }
 
