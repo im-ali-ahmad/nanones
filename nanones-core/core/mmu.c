@@ -2,8 +2,6 @@
 
 #include "core/apu.h"
 
-#include <string.h>
-
 static const u8 powerup_palette[32] = {
   0x09, 0x01, 0x00, 0x01, 0x00, 0x02, 0x02, 0x0D, 0x08, 0x10, 0x08,
   0x24, 0x00, 0x00, 0x04, 0x2C, 0x09, 0x01, 0x34, 0x03, 0x00, 0x04,
@@ -517,36 +515,6 @@ void GlobalMemory_run(GlobalMemory *mem) {
   }
 }
 
-u8 byte(
-  bool b7, bool b6, bool b5, bool b4, bool b3, bool b2, bool b1, bool b0
-) {
-  return (b7 ? 0x80 : 0) | (b6 ? 0x40 : 0) | (b5 ? 0x20 : 0) | (b4 ? 0x10 : 0) |
-         (b3 ? 8 : 0) | (b2 ? 4 : 0) | (b1 ? 2 : 0) | (b0 ? 1 : 0);
-}
-
-static inline void load_16_bit(u8 *d, size *index, u16 val) {
-  size i = *index;
-  d[i++] = (val >> 8) & 0xFF;
-  d[i++] = val & 0xFF;
-  *index = i;
-}
-
-static inline void load_32_bit(u8 *d, size *index, u32 val) {
-  load_16_bit(d, index, (val >> 16) & 0xFFFF);
-  load_16_bit(d, index, val & 0xFFFF);
-}
-
-static inline void load_64_bit(u8 *d, size *index, u64 val) {
-  load_32_bit(d, index, (val >> 32) & 0xFFFFFFFF);
-  load_32_bit(d, index, val & 0xFFFFFFFF);
-}
-
-static inline void load_f64(u8 *d, size *index, f64 val) {
-  u64 bits;
-  memcpy(&bits, &val, sizeof(bits));
-  load_64_bit(d, index, bits);
-}
-
 void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
   size base_size =
     8 + sizeof(NesCPU) + sizeof(NesPPU) + sizeof(NesAPU) + sizeof(GlobalMemory);
@@ -785,7 +753,7 @@ void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
     i += 5;
   }
 
-  NesAPU_snapshot(base_data, &i);
+  NesAPU_snapshot(mem->apu, base_data, &i);
 
   u8  *cart_data = NULL;
   size cart_size = 0;

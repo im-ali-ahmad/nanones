@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef uint8_t  u8;
 typedef uint16_t u16;
@@ -90,5 +91,34 @@ static const f64 TND_OUT[203] = {
   0.7,  0.7,  0.7,  0.71, 0.71, 0.71, 0.71, 0.72, 0.72, 0.72, 0.72, 0.72, 0.73,
   0.73, 0.73, 0.73, 0.73, 0.74, 0.74, 0.74, 0.74,
 };
+
+static u8
+byte(bool b7, bool b6, bool b5, bool b4, bool b3, bool b2, bool b1, bool b0) {
+  return (b7 ? 0x80 : 0) | (b6 ? 0x40 : 0) | (b5 ? 0x20 : 0) | (b4 ? 0x10 : 0) |
+         (b3 ? 8 : 0) | (b2 ? 4 : 0) | (b1 ? 2 : 0) | (b0 ? 1 : 0);
+}
+
+static void load_16_bit(u8 *d, size *index, u16 val) {
+  size i = *index;
+  d[i++] = (val >> 8) & 0xFF;
+  d[i++] = val & 0xFF;
+  *index = i;
+}
+
+static void load_32_bit(u8 *d, size *index, u32 val) {
+  load_16_bit(d, index, (val >> 16) & 0xFFFF);
+  load_16_bit(d, index, val & 0xFFFF);
+}
+
+static void load_64_bit(u8 *d, size *index, u64 val) {
+  load_32_bit(d, index, (val >> 32) & 0xFFFFFFFF);
+  load_32_bit(d, index, val & 0xFFFFFFFF);
+}
+
+static void load_f64(u8 *d, size *index, f64 val) {
+  u64 bits;
+  memcpy(&bits, &val, sizeof(bits));
+  load_64_bit(d, index, bits);
+}
 
 #endif

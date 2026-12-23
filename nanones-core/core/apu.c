@@ -1,7 +1,6 @@
 #include "apu.h"
 
-#include <stdlib.h>
-#include <string.h>
+#include "core/types.h"
 
 static const u8 LENGTH_TABLE[32] = {
   10, 254, 20, 2,  40, 4,  80, 6,  160, 8,  60, 10, 14, 12, 26, 14,
@@ -921,7 +920,37 @@ static void clock_output_filter(NesAPU *apu) {
   apu->audio_output = apu->low_pass_output;
 }
 
-void NesAPU_snapshot(u8 *d, size *index) {
-  size i = *index;
-  *index = i;
+static void load_struct(u8 *d, size *index, void *src, size len) {
+  u8 dest[len];
+  memcpy(dest, src, len);
+
+  for (size x = 0; x < len; x++) {
+    d[(*index)++] = dest[x];
+  }
+}
+
+void NesAPU_snapshot(NesAPU *a, u8 *d, size *index) {
+  *index += 104;
+  load_struct(d, index, &a->pulse1, sizeof(a->pulse1));
+  load_struct(d, index, &a->pulse2, sizeof(a->pulse2));
+  load_struct(d, index, &a->triangle, sizeof(a->triangle));
+  load_struct(d, index, &a->noise, sizeof(a->noise));
+  load_struct(d, index, &a->dmc, sizeof(a->dmc));
+  *index += 2;
+  load_struct(d, index, &a->frame_counter, sizeof(a->frame_counter));
+  load_struct(d, index, &a->mixer, sizeof(a->mixer));
+  *index += 7;
+
+  load_f64(d, index, a->high_pass_input);
+  load_f64(d, index, a->high_pass_output);
+  load_f64(d, index, a->low_pass_output);
+  load_f64(d, index, a->audio_output);
+
+  load_32_bit(d, index, (u32)a->region);
+  d[(*index)++] = a->last_4017;
+
+  d[(*index)++] = byte(
+    a->even_cycle, a->apu_enabled, false, false, false, false, false, false
+  );
+  *index += 2;
 }
