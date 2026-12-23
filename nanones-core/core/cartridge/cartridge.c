@@ -1,6 +1,7 @@
 #include "cartridge.h"
 
 #include "core/cartridge/mapper.hpp"
+#include "core/types.h"
 
 #include <string.h>
 
@@ -396,8 +397,80 @@ void Cartridge_cpu_step(NesCartridge *c) {
   Mapper_cpu_step(c->mapper);
 }
 
+static void load_memory(u8 *d, size *index, Memory mem) {
+  load_64_bit(d, index, mem.qty);
+  for (size x = 0; x < mem.qty; x++) {
+    d[(*index)++] = mem.content[x];
+  }
+}
+
+static void load_nes_memory(u8 *d, size *index, private_NesMemory mem) {
+  load_memory(d, index, mem.rom);
+  load_memory(d, index, mem.ram);
+  load_memory(d, index, mem.nvram);
+}
+
 void Cartridge_get_save_data(NesCartridge *cart, u8 **data, size *qty) {
-  Mapper_get_save_data(cart->mapper, data, qty);
+  size cart_size = (3 * 3 * 8) + 8 + cart->prg.rom.qty + cart->prg.ram.qty +
+                   cart->prg.nvram.qty + cart->chr.rom.qty + cart->chr.ram.qty +
+                   cart->chr.nvram.qty + cart->trainer.qty + 17;
+  u8  *cart_data = calloc(cart_size, sizeof(u8));
+
+  if (!cart_data)
+    goto fail;
+
+  size i = 0;
+  load_nes_memory(cart_data, &i, cart->prg);
+  load_nes_memory(cart_data, &i, cart->chr);
+  load_memory(cart_data, &i, cart->trainer);
+
+  i += 1;
+
+  load_32_bit(cart_data, &i, (u32)cart->mirror);
+  load_32_bit(cart_data, &i, (u32)cart->initial_mirror);
+  load_32_bit(cart_data, &i, (u32)cart->region);
+
+  load_16_bit(cart_data, &i, cart->mapper_id);
+  cart_data[i++] = cart->submapper_id;
+
+  cart_data[i++] = byte(
+    cart->nes2,
+    cart->battery,
+    cart->has_trainer,
+    false,
+    false,
+    false,
+    false,
+    false
+  );
+
+  u8  *mapper_data = NULL;
+  size mapper_size = 0;
+  Mapper_get_save_data(cart->mapper, &mapper_data, &mapper_size);
+
+  if (!mapper_data)
+    goto fail;
+
+  *qty  = cart_size + mapper_size;
+  *data = calloc(*qty, sizeof(u8));
+
+  if (!*data)
+    goto fail;
+
+  i = 0;
+
+  memcpy(*data + i, cart_data, cart_size);
+  i += cart_size;
+  memcpy(*data + i, mapper_data, mapper_size);
+
+  free(cart_data);
+  free(mapper_data);
+
+fail:
+  *data = NULL;
+  free(cart_data);
+  free(mapper_data);
+  *qty = 0;
 }
 
 bool Cartridge_load_save_data(NesCartridge *cart, u8 *data, size qty) {

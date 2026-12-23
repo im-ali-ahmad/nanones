@@ -520,6 +520,9 @@ void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
     8 + sizeof(NesCPU) + sizeof(NesPPU) + sizeof(NesAPU) + sizeof(GlobalMemory);
   u8 *base_data = calloc(base_size, sizeof(u8));
 
+  if (!base_data)
+    goto fail;
+
   base_data[0] = 'n';
   base_data[1] = 'a';
   base_data[2] = 'n';
@@ -759,26 +762,31 @@ void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
   size cart_size = 0;
   Cartridge_get_save_data(mem->cartridge, &cart_data, &cart_size);
 
+  if (!cart_data)
+    goto fail;
+
   *qty  = base_size + cart_size;
   *data = calloc(*qty, sizeof(u8));
 
-  if (!*data) {
-    free(base_data);
-    free(cart_data);
-    *qty = 0;
-    return;
-  }
+  if (!*data)
+    goto fail;
 
   i = 0;
 
   memcpy(*data + i, base_data, base_size);
   i += base_size;
-
   memcpy(*data + i, cart_data, cart_size);
-  i += cart_size;
 
   free(base_data);
   free(cart_data);
+
+fail:
+  *qty = 0;
+  free(base_data);
+  free(cart_data);
+  if (*data)
+    free(*data);
+  *data = NULL;
 }
 
 bool GLobalMemory_load_save_data(GlobalMemory *mem, u8 *data, size qty) {

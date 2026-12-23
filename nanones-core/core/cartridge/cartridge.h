@@ -14,11 +14,11 @@ typedef struct NesCartridge {
   private_NesMemory chr;
   Memory            trainer;
 
+  struct Mapper *mapper;
+
   NesMirroring mirror;
   NesMirroring initial_mirror;
   NesRegion    region;
-
-  struct Mapper *mapper;
 
   u16 mapper_id;
   u8  submapper_id;
