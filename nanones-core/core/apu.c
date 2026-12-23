@@ -920,3 +920,8 @@ static void clock_output_filter(NesAPU *apu) {
   apu->low_pass_output += lp_alpha * (hp_output - apu->low_pass_output);
   apu->audio_output = apu->low_pass_output;
 }
+
+void NesAPU_snapshot(u8 *d, size *index) {
+  size i = *index;
+  *index = i;
+}

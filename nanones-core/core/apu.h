@@ -134,7 +134,6 @@ typedef struct {
 
 typedef struct NesAPU {
   GlobalMemory               *memory;
-  NesRegion                   region;
   private_NesAPU_RegionTiming timing;
   private_NesAPU_Pulse        pulse1;
   private_NesAPU_Pulse        pulse2;
@@ -147,6 +146,7 @@ typedef struct NesAPU {
   f64                         high_pass_output;
   f64                         low_pass_output;
   f64                         audio_output;
+  NesRegion                   region;
   u8                          last_4017;
   bool                        even_cycle : 1;
   bool                        apu_enabled : 1;
@@ -162,5 +162,7 @@ void    NesAPU_write_status(NesAPU *apu, u8 val);
 void    NesAPU_write_frame_counter(NesAPU *apu, u8 val);
 void    NesAPU_write_register(NesAPU *apu, u8 reg, u8 val);
 f64     NesAPU_generate_sample(NesAPU *apu);
+
+void NesAPU_snapshot(u8 *data, size *index);
 
 #endif

@@ -1,5 +1,7 @@
 #include "mmu.h"
 
+#include "core/apu.h"
+
 #include <string.h>
 
 static const u8 powerup_palette[32] = {
@@ -515,7 +517,301 @@ void GlobalMemory_run(GlobalMemory *mem) {
   }
 }
 
-void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {}
+u8 byte(
+  bool b7, bool b6, bool b5, bool b4, bool b3, bool b2, bool b1, bool b0
+) {
+  return (b7 ? 0x80 : 0) | (b6 ? 0x40 : 0) | (b5 ? 0x20 : 0) | (b4 ? 0x10 : 0) |
+         (b3 ? 8 : 0) | (b2 ? 4 : 0) | (b1 ? 2 : 0) | (b0 ? 1 : 0);
+}
+
+static inline void load_16_bit(u8 *d, size *index, u16 val) {
+  size i = *index;
+  d[i++] = (val >> 8) & 0xFF;
+  d[i++] = val & 0xFF;
+  *index = i;
+}
+
+static inline void load_32_bit(u8 *d, size *index, u32 val) {
+  load_16_bit(d, index, (val >> 16) & 0xFFFF);
+  load_16_bit(d, index, val & 0xFFFF);
+}
+
+static inline void load_64_bit(u8 *d, size *index, u64 val) {
+  load_32_bit(d, index, (val >> 32) & 0xFFFFFFFF);
+  load_32_bit(d, index, val & 0xFFFFFFFF);
+}
+
+static inline void load_f64(u8 *d, size *index, f64 val) {
+  u64 bits;
+  memcpy(&bits, &val, sizeof(bits));
+  load_64_bit(d, index, bits);
+}
+
+void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
+  size base_size =
+    8 + sizeof(NesCPU) + sizeof(NesPPU) + sizeof(NesAPU) + sizeof(GlobalMemory);
+  u8 *base_data = calloc(base_size, sizeof(u8));
+
+  base_data[0] = 'n';
+  base_data[1] = 'a';
+  base_data[2] = 'n';
+  base_data[3] = 'o';
+  base_data[4] = 'N';
+  base_data[5] = 'E';
+  base_data[6] = 'S';
+  base_data[7] = 0x1A;
+  size i       = 8;
+
+  {
+    i += 56;
+
+    for (u16 x = 0; x < 0x800; x++) {
+      base_data[i++] = mem->cpu_ram[x];
+    }
+
+    for (u16 x = 0; x < 0x1000; x++) {
+      base_data[i++] = mem->ppu_ram[x];
+    }
+
+    for (u8 x = 0; x < 0x20; x++) {
+      base_data[i++] = mem->ppu_pal[x];
+    }
+
+    base_data[i++] = mem->last_joy_read_step[0];
+    base_data[i++] = mem->last_joy_read_step[1];
+
+    load_f64(base_data, &i, mem->audio_accum);
+    load_f64(base_data, &i, mem->audio_previous_sample);
+    load_f64(base_data, &i, mem->steps_per_sample);
+
+    load_16_bit(base_data, &i, mem->oamdma_addr);
+    load_16_bit(base_data, &i, mem->oamdma_index);
+
+    load_32_bit(base_data, &i, mem->audio_rate);
+    base_data[i++] = mem->oamdma_latch;
+    base_data[i++] = mem->ppu_bursts;
+
+    for (u8 x = 0; x < 2; x++) {
+      for (u8 y = 0; y < 3; y++) {
+        base_data[i++] = mem->controllers[x][y];
+      }
+    }
+
+    base_data[i++] = byte(
+      mem->oamdma_pending,
+      mem->oamdma_active,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    );
+
+    i += 7;
+  }
+
+  {
+    load_64_bit(base_data, &i, mem->cpu->steps);
+    load_64_bit(base_data, &i, mem->cpu->bus_cycles);
+
+    i += 32;
+
+    load_16_bit(base_data, &i, mem->cpu->pc);
+
+    base_data[i++] = mem->cpu->sp;
+    base_data[i++] = mem->cpu->a;
+    base_data[i++] = mem->cpu->x;
+    base_data[i++] = mem->cpu->y;
+    base_data[i++] = mem->cpu->p;
+
+    base_data[i++] = 0;
+    base_data[i++] = byte(
+      mem->cpu->jammed,
+      mem->cpu->halted,
+      mem->cpu->nmi_line,
+      mem->cpu->nmi_previous,
+      mem->cpu->nmi_edge_detected,
+      mem->cpu->nmi_edge_deferred,
+      mem->cpu->nmi_pending,
+      mem->cpu->irq_line_sampled
+    );
+
+    base_data[i++] = byte(
+      mem->cpu->irq_detector_pending,
+      mem->cpu->irq_sampled,
+      mem->cpu->irq_line,
+      mem->cpu->interrupt_pending,
+      mem->cpu->reset_pending,
+      false,
+      false,
+      false
+    );
+
+    i += 6;
+  }
+
+  {
+    for (size x = 0; x < 256; x++) {
+      base_data[i++] = mem->ppu->primary_oam[x];
+    }
+
+    for (size x = 0; x < 32; x++) {
+      base_data[i++] = mem->ppu->secondary_oam[x];
+    }
+
+    load_64_bit(base_data, &i, mem->ppu->steps);
+    load_64_bit(base_data, &i, mem->ppu->last_2007_read_step);
+    load_64_bit(base_data, &i, mem->ppu->first_2007_bus_step);
+
+    i += 24;
+
+    for (size x = 0; x < 61440; x++) {
+      base_data[i++] = mem->ppu->framebuffer[x];
+    }
+
+    load_16_bit(base_data, &i, mem->ppu->dot);
+    load_16_bit(base_data, &i, mem->ppu->scanline);
+    load_16_bit(base_data, &i, mem->ppu->address_bus);
+
+    base_data[i++] = mem->ppu->last_bus;
+    base_data[i++] = mem->ppu->last_bus_ppu;
+
+    base_data[i++] = mem->ppu->control;
+    base_data[i++] = mem->ppu->mask;
+    base_data[i++] = mem->ppu->status;
+    base_data[i++] = mem->ppu->oam_addr;
+    base_data[i++] = mem->ppu->oam_data;
+
+    base_data[i++] = mem->ppu->fine_x;
+    base_data[i++] = mem->ppu->write_toggle;
+
+    base_data[i++] = mem->ppu->read_buffer;
+
+    load_16_bit(base_data, &i, mem->ppu->v);
+    load_16_bit(base_data, &i, mem->ppu->t);
+
+    load_16_bit(base_data, &i, mem->ppu->bg_pattern_shift_low);
+    load_16_bit(base_data, &i, mem->ppu->bg_pattern_shift_high);
+    load_16_bit(base_data, &i, mem->ppu->bg_attribute_shift_low);
+    load_16_bit(base_data, &i, mem->ppu->bg_attribute_shift_high);
+
+    base_data[i++] = mem->ppu->next_tile_id;
+    base_data[i++] = mem->ppu->next_tile_attribute;
+    base_data[i++] = mem->ppu->next_tile_pattern_low;
+    base_data[i++] = mem->ppu->next_tile_pattern_high;
+
+    base_data[i++] = mem->ppu->sprite_count;
+
+    for (size x = 0; x < 8; x++) {
+      base_data[i++] = mem->ppu->sprite_indices[x];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      base_data[i++] = mem->ppu->next_sprite_indices[x];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      base_data[i++] = mem->ppu->sprite_pattern_low[x];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      base_data[i++] = mem->ppu->sprite_pattern_high[x];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      base_data[i++] = mem->ppu->sprite_x_counter[x];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      base_data[i++] = mem->ppu->sprite_attributes[x];
+    }
+
+    base_data[i++] = mem->ppu->eval_n;
+    base_data[i++] = mem->ppu->eval_m;
+    base_data[i++] = mem->ppu->eval_latch;
+    base_data[i++] = mem->ppu->eval_sec_addr;
+    base_data[i++] = mem->ppu->eval_sprite_count;
+
+    base_data[i++] = mem->ppu->oam_bus;
+    base_data[i++] = mem->ppu->oam_bus_decay;
+
+    base_data[i++] = mem->ppu->sprite_fetch_y;
+    base_data[i++] = mem->ppu->sprite_fetch_tile;
+    base_data[i++] = mem->ppu->sprite_fetch_attributes;
+    base_data[i++] = mem->ppu->sprite_fetch_x;
+    base_data[i++] = mem->ppu->sprite_fetch_low;
+    base_data[i++] = mem->ppu->sprite_fetch_high;
+
+    load_16_bit(base_data, &i, mem->ppu->sprite_fetch_address);
+
+    base_data[i++] = mem->ppu->bg_pixel;
+    base_data[i++] = mem->ppu->bg_palette;
+
+    base_data[i++] = mem->ppu->sprite_pixel;
+    base_data[i++] = mem->ppu->sprite_palette;
+    base_data[i++] = mem->ppu->sprite_priority;
+
+    base_data[i++] = mem->ppu->nmi_delay;
+
+    for (size x = 0; x < 8; x++) {
+      load_32_bit(base_data, &i, mem->ppu->io_bus_decay[x]);
+    }
+
+    base_data[i++] = mem->ppu->last_2007_read_val;
+
+    base_data[i++] = byte(
+      mem->ppu->eval_copying,
+      mem->ppu->eval_overflow_mode,
+      mem->ppu->eval_done,
+      mem->ppu->eval_sprite_zero,
+      mem->ppu->sprite_zero_next,
+      mem->ppu->suppress_vblank,
+      mem->ppu->vblank,
+      mem->ppu->sprite_zero_hit
+    );
+
+    base_data[i++] = byte(
+      mem->ppu->sprite_overflow,
+      mem->ppu->odd_frame,
+      mem->ppu->rendering_enabled,
+      mem->ppu->nmi_output,
+      mem->ppu->nmi_occurred,
+      mem->ppu->frame_ready,
+      mem->ppu->odd_skip_pipe1,
+      mem->ppu->odd_skip_pipe2
+    );
+
+    i += 5;
+  }
+
+  NesAPU_snapshot(base_data, &i);
+
+  u8  *cart_data = NULL;
+  size cart_size = 0;
+  Cartridge_get_save_data(mem->cartridge, &cart_data, &cart_size);
+
+  *qty  = base_size + cart_size;
+  *data = calloc(*qty, sizeof(u8));
+
+  if (!*data) {
+    free(base_data);
+    free(cart_data);
+    *qty = 0;
+    return;
+  }
+
+  i = 0;
+
+  memcpy(*data + i, base_data, base_size);
+  i += base_size;
+
+  memcpy(*data + i, cart_data, cart_size);
+  i += cart_size;
+
+  free(base_data);
+  free(cart_data);
+}
 
 bool GLobalMemory_load_save_data(GlobalMemory *mem, u8 *data, size qty) {
   return false;

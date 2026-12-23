@@ -30,12 +30,13 @@ typedef struct NesPPU {
   u8 oam_addr;
   u8 oam_data;
 
-  u16 v;
-  u16 t;
-  u8  fine_x;
-  u8  write_toggle;
+  u8 fine_x;
+  u8 write_toggle;
 
   u8 read_buffer;
+
+  u16 v;
+  u16 t;
 
   u16 bg_pattern_shift_low;
   u16 bg_pattern_shift_high;
@@ -101,8 +102,8 @@ typedef struct NesPPU {
   bool nmi_occurred : 1;
   bool frame_ready : 1;
 
-  bool odd_skip_pipe1;
-  bool odd_skip_pipe2;
+  bool odd_skip_pipe1 : 1;
+  bool odd_skip_pipe2 : 1;
 } NesPPU;
 
 NesPPU *NesPPU_new(GlobalMemory *memory, ReadMemory read, WriteMemory write);
