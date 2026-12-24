@@ -74,7 +74,14 @@ public:
     *qty  = 0;
   }
 
-  bool load_save_data(u8 *data, size qty) override { return false; }
+  bool load_save_data(u8 *data, size qty) override {
+    if (!data || qty < 8)
+      return false;
+
+    size i   = 0;
+    prg_mask = (size)unload_64_bit(data, &i);
+    return true;
+  }
 };
 
 #endif

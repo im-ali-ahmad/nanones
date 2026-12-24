@@ -469,6 +469,77 @@ fail:
   *qty = 0;
 }
 
+static bool unload_memory(u8 *d, size *index, size max_qty, Memory *mem) {
+  if (*index + 8 > max_qty)
+    return false;
+
+  size saved_qty = (size)unload_64_bit(d, index);
+  if (*index + saved_qty > max_qty)
+    return false;
+
+  if (saved_qty != mem->qty)
+    return false;
+
+  if (saved_qty > 0) {
+    if (!mem->content)
+      return false;
+    memcpy(mem->content, d + *index, saved_qty);
+    *index += saved_qty;
+  }
+
+  return true;
+}
+
+static bool
+unload_nes_memory(u8 *d, size *index, size max_qty, private_NesMemory *mem) {
+  return unload_memory(d, index, max_qty, &mem->rom) &&
+         unload_memory(d, index, max_qty, &mem->ram) &&
+         unload_memory(d, index, max_qty, &mem->nvram);
+}
+
 bool Cartridge_load_save_data(NesCartridge *cart, u8 *data, size qty) {
-  return Mapper_load_save_data(cart->mapper, data, qty);
+  if (!cart || !data)
+    return false;
+
+  size cart_size = (3 * 3 * 8) + 8 + cart->prg.rom.qty + cart->prg.ram.qty +
+                   cart->prg.nvram.qty + cart->chr.rom.qty + cart->chr.ram.qty +
+                   cart->chr.nvram.qty + cart->trainer.qty + 17;
+
+  if (qty < cart_size)
+    return false;
+
+  size meta_offset = cart_size - 17;
+  size peek        = meta_offset + 1 + 12;
+  u16  mapper_id   = unload_16_bit(data, &peek);
+  u8   submapper   = data[peek++];
+
+  if (mapper_id != cart->mapper_id || submapper != cart->submapper_id)
+    return false;
+
+  if (!Mapper_load_save_data(cart->mapper, data + cart_size, qty - cart_size))
+    return false;
+
+  size i = 0;
+  if (!unload_nes_memory(data, &i, qty, &cart->prg))
+    return false;
+  if (!unload_nes_memory(data, &i, qty, &cart->chr))
+    return false;
+  if (!unload_memory(data, &i, qty, &cart->trainer))
+    return false;
+
+  i += 1;
+
+  cart->mirror         = (NesMirroring)unload_32_bit(data, &i);
+  cart->initial_mirror = (NesMirroring)unload_32_bit(data, &i);
+  cart->region         = (NesRegion)unload_32_bit(data, &i);
+
+  cart->mapper_id    = unload_16_bit(data, &i);
+  cart->submapper_id = data[i++];
+
+  u8 flags          = data[i++];
+  cart->nes2        = get_bit(flags, 0x80);
+  cart->battery     = get_bit(flags, 0x40);
+  cart->has_trainer = get_bit(flags, 0x20);
+
+  return true;
 }

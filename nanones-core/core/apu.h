@@ -164,5 +164,6 @@ void    NesAPU_write_register(NesAPU *apu, u8 reg, u8 val);
 f64     NesAPU_generate_sample(NesAPU *apu);
 
 void NesAPU_snapshot(NesAPU *apu, u8 *data, size *index);
+void NesAPU_restore(NesAPU *apu, u8 *data, size *index);
 
 #endif

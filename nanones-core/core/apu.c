@@ -929,6 +929,11 @@ static void load_struct(u8 *d, size *index, void *src, size len) {
   }
 }
 
+static void unload_struct(const u8 *d, size *index, void *dst, size len) {
+  memcpy(dst, d + *index, len);
+  *index += len;
+}
+
 void NesAPU_snapshot(NesAPU *a, u8 *d, size *index) {
   *index += 104;
   load_struct(d, index, &a->pulse1, sizeof(a->pulse1));
@@ -953,4 +958,32 @@ void NesAPU_snapshot(NesAPU *a, u8 *d, size *index) {
     a->even_cycle, a->apu_enabled, false, false, false, false, false, false
   );
   *index += 2;
+}
+
+void NesAPU_restore(NesAPU *a, u8 *d, size *index) {
+  *index += 104;
+  unload_struct(d, index, &a->pulse1, sizeof(a->pulse1));
+  unload_struct(d, index, &a->pulse2, sizeof(a->pulse2));
+  unload_struct(d, index, &a->triangle, sizeof(a->triangle));
+  unload_struct(d, index, &a->noise, sizeof(a->noise));
+  unload_struct(d, index, &a->dmc, sizeof(a->dmc));
+  *index += 2;
+  unload_struct(d, index, &a->frame_counter, sizeof(a->frame_counter));
+  unload_struct(d, index, &a->mixer, sizeof(a->mixer));
+  *index += 7;
+
+  a->high_pass_input  = unload_f64((u8 *)d, index);
+  a->high_pass_output = unload_f64((u8 *)d, index);
+  a->low_pass_output  = unload_f64((u8 *)d, index);
+  a->audio_output     = unload_f64((u8 *)d, index);
+
+  a->region    = (NesRegion)unload_32_bit((u8 *)d, index);
+  a->last_4017 = d[(*index)++];
+
+  u8 flags       = d[(*index)++];
+  a->even_cycle  = get_bit(flags, 0x80);
+  a->apu_enabled = get_bit(flags, 0x40);
+  *index += 2;
+
+  configure_region(a, a->region);
 }

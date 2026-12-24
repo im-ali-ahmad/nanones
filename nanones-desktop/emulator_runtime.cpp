@@ -233,7 +233,11 @@ bool EmulatorRuntime::load_state(const char *path) {
   }
 
   std::lock_guard<std::mutex> lock(core_mutex_);
-  return NesEmulator_load_save_data(emulator_, data.data(), data.size());
+
+  bool success =
+    NesEmulator_load_save_data(emulator_, data.data(), data.size());
+  next_deadline_ns_ = 0;
+  return success;
 }
 
 void EmulatorRuntime::copy_frame(uint32_t *destination) {

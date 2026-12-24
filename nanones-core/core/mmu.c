@@ -784,5 +784,240 @@ fail:
 }
 
 bool GLobalMemory_load_save_data(GlobalMemory *mem, u8 *data, size qty) {
-  return false;
+  if (!mem || !data)
+    return false;
+
+  size base_size =
+    8 + sizeof(NesCPU) + sizeof(NesPPU) + sizeof(NesAPU) + sizeof(GlobalMemory);
+
+  if (qty < base_size)
+    return false;
+
+  if (
+    data[0] != 'n' || data[1] != 'a' || data[2] != 'n' || data[3] != 'o' ||
+    data[4] != 'N' || data[5] != 'E' || data[6] != 'S' || data[7] != 0x1A
+  ) {
+    return false;
+  }
+
+  if (!Cartridge_load_save_data(
+        mem->cartridge, data + base_size, qty - base_size
+      )) {
+    return false;
+  }
+
+  size i = 8;
+
+  {
+    i += 56;
+
+    for (u16 x = 0; x < 0x800; x++) {
+      mem->cpu_ram[x] = data[i++];
+    }
+
+    for (u16 x = 0; x < 0x1000; x++) {
+      mem->ppu_ram[x] = data[i++];
+    }
+
+    for (u8 x = 0; x < 0x20; x++) {
+      mem->ppu_pal[x] = data[i++];
+    }
+
+    mem->last_joy_read_step[0] = data[i++];
+    mem->last_joy_read_step[1] = data[i++];
+
+    mem->audio_accum           = unload_f64(data, &i);
+    mem->audio_previous_sample = unload_f64(data, &i);
+    mem->steps_per_sample      = unload_f64(data, &i);
+
+    mem->oamdma_addr  = unload_16_bit(data, &i);
+    mem->oamdma_index = unload_16_bit(data, &i);
+
+    mem->audio_rate   = unload_32_bit(data, &i);
+    mem->oamdma_latch = data[i++];
+    mem->ppu_bursts   = data[i++];
+
+    for (u8 x = 0; x < 2; x++) {
+      for (u8 y = 0; y < 3; y++) {
+        mem->controllers[x][y] = data[i++];
+      }
+    }
+
+    u8 dma_flags        = data[i++];
+    mem->oamdma_pending = get_bit(dma_flags, 0x80);
+    mem->oamdma_active  = get_bit(dma_flags, 0x40);
+
+    i += 7;
+  }
+
+  {
+    mem->cpu->steps      = unload_64_bit(data, &i);
+    mem->cpu->bus_cycles = unload_64_bit(data, &i);
+
+    i += 32;
+
+    mem->cpu->pc = unload_16_bit(data, &i);
+
+    mem->cpu->sp = data[i++];
+    mem->cpu->a  = data[i++];
+    mem->cpu->x  = data[i++];
+    mem->cpu->y  = data[i++];
+    mem->cpu->p  = data[i++];
+
+    i++;
+
+    u8 cpu_flags1               = data[i++];
+    mem->cpu->jammed            = get_bit(cpu_flags1, 0x80);
+    mem->cpu->halted            = get_bit(cpu_flags1, 0x40);
+    mem->cpu->nmi_line          = get_bit(cpu_flags1, 0x20);
+    mem->cpu->nmi_previous      = get_bit(cpu_flags1, 0x10);
+    mem->cpu->nmi_edge_detected = get_bit(cpu_flags1, 0x08);
+    mem->cpu->nmi_edge_deferred = get_bit(cpu_flags1, 0x04);
+    mem->cpu->nmi_pending       = get_bit(cpu_flags1, 0x02);
+    mem->cpu->irq_line_sampled  = get_bit(cpu_flags1, 0x01);
+
+    u8 cpu_flags2                  = data[i++];
+    mem->cpu->irq_detector_pending = get_bit(cpu_flags2, 0x80);
+    mem->cpu->irq_sampled          = get_bit(cpu_flags2, 0x40);
+    mem->cpu->irq_line             = get_bit(cpu_flags2, 0x20);
+    mem->cpu->interrupt_pending    = get_bit(cpu_flags2, 0x10);
+    mem->cpu->reset_pending        = get_bit(cpu_flags2, 0x08);
+
+    i += 6;
+  }
+
+  {
+    for (size x = 0; x < 256; x++) {
+      mem->ppu->primary_oam[x] = data[i++];
+    }
+
+    for (size x = 0; x < 32; x++) {
+      mem->ppu->secondary_oam[x] = data[i++];
+    }
+
+    mem->ppu->steps               = unload_64_bit(data, &i);
+    mem->ppu->last_2007_read_step = unload_64_bit(data, &i);
+    mem->ppu->first_2007_bus_step = unload_64_bit(data, &i);
+
+    i += 24;
+
+    for (size x = 0; x < 61440; x++) {
+      mem->ppu->framebuffer[x] = data[i++];
+    }
+
+    mem->ppu->dot         = unload_16_bit(data, &i);
+    mem->ppu->scanline    = unload_16_bit(data, &i);
+    mem->ppu->address_bus = unload_16_bit(data, &i);
+
+    mem->ppu->last_bus     = data[i++];
+    mem->ppu->last_bus_ppu = data[i++];
+
+    mem->ppu->control  = data[i++];
+    mem->ppu->mask     = data[i++];
+    mem->ppu->status   = data[i++];
+    mem->ppu->oam_addr = data[i++];
+    mem->ppu->oam_data = data[i++];
+
+    mem->ppu->fine_x       = data[i++];
+    mem->ppu->write_toggle = data[i++];
+
+    mem->ppu->read_buffer = data[i++];
+
+    mem->ppu->v = unload_16_bit(data, &i);
+    mem->ppu->t = unload_16_bit(data, &i);
+
+    mem->ppu->bg_pattern_shift_low    = unload_16_bit(data, &i);
+    mem->ppu->bg_pattern_shift_high   = unload_16_bit(data, &i);
+    mem->ppu->bg_attribute_shift_low  = unload_16_bit(data, &i);
+    mem->ppu->bg_attribute_shift_high = unload_16_bit(data, &i);
+
+    mem->ppu->next_tile_id           = data[i++];
+    mem->ppu->next_tile_attribute    = data[i++];
+    mem->ppu->next_tile_pattern_low  = data[i++];
+    mem->ppu->next_tile_pattern_high = data[i++];
+
+    mem->ppu->sprite_count = data[i++];
+
+    for (size x = 0; x < 8; x++) {
+      mem->ppu->sprite_indices[x] = data[i++];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      mem->ppu->next_sprite_indices[x] = data[i++];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      mem->ppu->sprite_pattern_low[x] = data[i++];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      mem->ppu->sprite_pattern_high[x] = data[i++];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      mem->ppu->sprite_x_counter[x] = data[i++];
+    }
+
+    for (size x = 0; x < 8; x++) {
+      mem->ppu->sprite_attributes[x] = data[i++];
+    }
+
+    mem->ppu->eval_n            = data[i++];
+    mem->ppu->eval_m            = data[i++];
+    mem->ppu->eval_latch        = data[i++];
+    mem->ppu->eval_sec_addr     = data[i++];
+    mem->ppu->eval_sprite_count = data[i++];
+
+    mem->ppu->oam_bus       = data[i++];
+    mem->ppu->oam_bus_decay = data[i++];
+
+    mem->ppu->sprite_fetch_y          = data[i++];
+    mem->ppu->sprite_fetch_tile       = data[i++];
+    mem->ppu->sprite_fetch_attributes = data[i++];
+    mem->ppu->sprite_fetch_x          = data[i++];
+    mem->ppu->sprite_fetch_low        = data[i++];
+    mem->ppu->sprite_fetch_high       = data[i++];
+
+    mem->ppu->sprite_fetch_address = unload_16_bit(data, &i);
+
+    mem->ppu->bg_pixel   = data[i++];
+    mem->ppu->bg_palette = data[i++];
+
+    mem->ppu->sprite_pixel    = data[i++];
+    mem->ppu->sprite_palette  = data[i++];
+    mem->ppu->sprite_priority = data[i++];
+
+    mem->ppu->nmi_delay = data[i++];
+
+    for (size x = 0; x < 8; x++) {
+      mem->ppu->io_bus_decay[x] = unload_32_bit(data, &i);
+    }
+
+    mem->ppu->last_2007_read_val = data[i++];
+
+    u8 ppu_flags1                = data[i++];
+    mem->ppu->eval_copying       = get_bit(ppu_flags1, 0x80);
+    mem->ppu->eval_overflow_mode = get_bit(ppu_flags1, 0x40);
+    mem->ppu->eval_done          = get_bit(ppu_flags1, 0x20);
+    mem->ppu->eval_sprite_zero   = get_bit(ppu_flags1, 0x10);
+    mem->ppu->sprite_zero_next   = get_bit(ppu_flags1, 0x08);
+    mem->ppu->suppress_vblank    = get_bit(ppu_flags1, 0x04);
+    mem->ppu->vblank             = get_bit(ppu_flags1, 0x02);
+    mem->ppu->sprite_zero_hit    = get_bit(ppu_flags1, 0x01);
+
+    u8 ppu_flags2               = data[i++];
+    mem->ppu->sprite_overflow   = get_bit(ppu_flags2, 0x80);
+    mem->ppu->odd_frame         = get_bit(ppu_flags2, 0x40);
+    mem->ppu->rendering_enabled = get_bit(ppu_flags2, 0x20);
+    mem->ppu->nmi_output        = get_bit(ppu_flags2, 0x10);
+    mem->ppu->nmi_occurred      = get_bit(ppu_flags2, 0x08);
+    mem->ppu->frame_ready       = get_bit(ppu_flags2, 0x04);
+    mem->ppu->odd_skip_pipe1    = get_bit(ppu_flags2, 0x02);
+    mem->ppu->odd_skip_pipe2    = get_bit(ppu_flags2, 0x01);
+
+    i += 5;
+  }
+
+  NesAPU_restore(mem->apu, data, &i);
+  return true;
 }

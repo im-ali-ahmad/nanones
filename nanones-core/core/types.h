@@ -98,6 +98,10 @@ byte(bool b7, bool b6, bool b5, bool b4, bool b3, bool b2, bool b1, bool b0) {
          (b3 ? 8 : 0) | (b2 ? 4 : 0) | (b1 ? 2 : 0) | (b0 ? 1 : 0);
 }
 
+static bool get_bit(u8 val, u8 bit) {
+  return val & bit;
+}
+
 static void load_16_bit(u8 *d, size *index, u16 val) {
   size i = *index;
   d[i++] = (val >> 8) & 0xFF;
@@ -105,9 +109,23 @@ static void load_16_bit(u8 *d, size *index, u16 val) {
   *index = i;
 }
 
+static u16 unload_16_bit(u8 *d, size *index) {
+  size i   = *index;
+  u16  val = (u16)d[i++] << 8;
+  val |= d[i++];
+  *index = i;
+  return val;
+}
+
 static void load_32_bit(u8 *d, size *index, u32 val) {
   load_16_bit(d, index, (val >> 16) & 0xFFFF);
   load_16_bit(d, index, val & 0xFFFF);
+}
+
+static u32 unload_32_bit(u8 *d, size *index) {
+  u32 val = (u32)unload_16_bit(d, index) << 16;
+  val |= unload_16_bit(d, index);
+  return val;
 }
 
 static void load_64_bit(u8 *d, size *index, u64 val) {
@@ -115,10 +133,23 @@ static void load_64_bit(u8 *d, size *index, u64 val) {
   load_32_bit(d, index, val & 0xFFFFFFFF);
 }
 
+static u64 unload_64_bit(u8 *d, size *index) {
+  u64 val = (u64)unload_32_bit(d, index) << 32;
+  val |= unload_32_bit(d, index);
+  return val;
+}
+
 static void load_f64(u8 *d, size *index, f64 val) {
   u64 bits;
   memcpy(&bits, &val, sizeof(bits));
   load_64_bit(d, index, bits);
+}
+
+static f64 unload_f64(u8 *d, size *index) {
+  u64 raw = unload_64_bit(d, index);
+  f64 val;
+  memcpy(&val, &raw, sizeof(val));
+  return val;
 }
 
 #endif
