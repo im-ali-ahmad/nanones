@@ -67,6 +67,8 @@ public:
     if (!*data)
       goto fail;
     load_64_bit(*data, &i, prg_mask);
+    return;
+
   fail:
     *data = NULL;
     *qty  = 0;

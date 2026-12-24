@@ -184,20 +184,29 @@ bool EmulatorRuntime::save_state(const char *path) {
   u8  *data = NULL;
   size amount;
 
-  {
-    std::lock_guard<std::mutex> lock(core_mutex_);
-    NesEmulator_get_save_data(emulator_, &data, &amount);
-  }
+  std::lock_guard<std::mutex> lock(core_mutex_);
+  NesEmulator_get_save_data(emulator_, &data, &amount);
 
   std::ofstream file(path, std::ios::binary);
   if (!file || amount == 0 || data == NULL) {
     return false;
   }
 
-  file.write(
-    reinterpret_cast<const char *>(data), static_cast<std::streamsize>(amount)
-  );
-  return static_cast<bool>(file);
+  char *sav = (char *)calloc(amount, sizeof(char));
+  if (sav) {
+    for (size x = 0; x < amount; x++)
+      sav[x] = data[x];
+  } else {
+    free(data);
+    return false;
+  }
+
+  file.write(sav, amount);
+  file.close();
+
+  free(sav);
+  free(data);
+  return true;
 }
 
 bool EmulatorRuntime::load_state(const char *path) {

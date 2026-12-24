@@ -775,6 +775,7 @@ void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
   memcpy(*data + i, cart_data, cart_size);
 
   free(cart_data);
+  return;
 
 fail:
   *qty = 0;

@@ -461,6 +461,7 @@ void Cartridge_get_save_data(NesCartridge *cart, u8 **data, size *qty) {
   memcpy(*data + i, mapper_data, mapper_size);
 
   free(mapper_data);
+  return;
 
 fail:
   *data = NULL;
