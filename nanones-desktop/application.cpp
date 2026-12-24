@@ -1,5 +1,7 @@
 #include "application.hpp"
 
+#include <SDL3/SDL_keycode.h>
+
 #define GL_GLEXT_PROTOTYPES
 
 #include <GL/gl.h>
@@ -11,16 +13,17 @@
 #include <vector>
 
 static const SDL_Scancode keymap[2][8] = {
-  {SDL_SCANCODE_Q,
-   SDL_SCANCODE_W, SDL_SCANCODE_I,
-   SDL_SCANCODE_O, SDL_SCANCODE_UP,
+  {SDL_SCANCODE_K,
+   SDL_SCANCODE_J,    SDL_SCANCODE_U,
+   SDL_SCANCODE_I,    SDL_SCANCODE_W,
+   SDL_SCANCODE_S,    SDL_SCANCODE_A,
+   SDL_SCANCODE_D    },
+
+  {SDL_SCANCODE_KP_2,
+   SDL_SCANCODE_KP_1, SDL_SCANCODE_KP_4,
+   SDL_SCANCODE_KP_5, SDL_SCANCODE_UP,
    SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT,
-   SDL_SCANCODE_RIGHT},
-  {SDL_SCANCODE_A,
-   SDL_SCANCODE_S, SDL_SCANCODE_J,
-   SDL_SCANCODE_K, SDL_SCANCODE_F,
-   SDL_SCANCODE_V,    SDL_SCANCODE_C,
-   SDL_SCANCODE_B    }
+   SDL_SCANCODE_RIGHT}
 };
 
 static const NesButton buttons[8] = {
@@ -301,12 +304,16 @@ void Application::process_event(const SDL_Event &event) {
   if (event.type == SDL_EVENT_QUIT) {
     running_ = false;
   } else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-    if (event.key.key == SDLK_ESCAPE && fullscreen_) {
-      fullscreen_ = false;
-      SDL_SetWindowFullscreen(window_, false);
-    } else if ((event.key.mod & SDL_KMOD_CTRL) && event.key.key == SDLK_O) {
+    if ((event.key.mod & SDL_KMOD_CTRL) && event.key.key == SDLK_O) {
       open_rom_dialog();
-    } else if (event.key.key == SDLK_P) {
+    } else if (
+      (event.key.mod & SDL_KMOD_CTRL) && (event.key.mod & SDL_KMOD_SHIFT) &&
+      event.key.key == SDLK_O
+    ) {
+      load_state_dialog();
+    } else if ((event.key.mod & SDL_KMOD_CTRL) && event.key.key == SDLK_S) {
+      save_state_dialog();
+    } else if (event.key.key == SDLK_SPACE) {
       set_paused(!runtime_.paused());
     } else if (event.key.key == SDLK_F11) {
       fullscreen_ = !fullscreen_;

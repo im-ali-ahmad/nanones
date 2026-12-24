@@ -70,6 +70,27 @@ cmake --build build/desktop --parallel
 ./build/desktop/bin/nanones
 ```
 
+#### Key Maps
+
+| PLAYER 1 | PLAYER 2 | NES    |
+| -------- | -------- | ------ |
+| W        | ↑        | UP     |
+| A        | ←        | LEFT   |
+| S        | ↓        | DOWN   |
+| D        | →        | RIGHT  |
+| U        | Numpad 4 | SELECT |
+| I        | Numpad 5 | START  |
+| K        | Numpad 2 | A      |
+| J        | Numpad 1 | B      |
+
+| SHORTCUT         | WORK              |
+| ---------------- | ----------------- |
+| CTRL + 0         | Open ROM          |
+| Space            | Pause/Resume      |
+| CTRL + S         | Save state        |
+| CTRL + SHIFT + O | Load state        |
+| F11              | Toggle fullscreen |
+
 Dear ImGui is fetched automatically through CMake FetchContent.
 
 ### Core-only library
