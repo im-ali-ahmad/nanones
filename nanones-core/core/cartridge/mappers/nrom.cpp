@@ -59,7 +59,18 @@ public:
   void latch(u8 val) override {}
   void cpu_step() override {}
 
-  void get_save_data(u8 **data, size *qty) override {}
+  void get_save_data(u8 **data, size *qty) override {
+    *qty   = 8;
+    size i = 0;
+    *data  = (u8 *)calloc(8, sizeof(u8));
+
+    if (!*data)
+      goto fail;
+    load_64_bit(*data, &i, prg_mask);
+  fail:
+    *data = NULL;
+    *qty  = 0;
+  }
 
   bool load_save_data(u8 *data, size qty) override { return false; }
 };

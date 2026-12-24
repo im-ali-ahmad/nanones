@@ -518,10 +518,7 @@ void GlobalMemory_run(GlobalMemory *mem) {
 void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
   size base_size =
     8 + sizeof(NesCPU) + sizeof(NesPPU) + sizeof(NesAPU) + sizeof(GlobalMemory);
-  u8 *base_data = calloc(base_size, sizeof(u8));
-
-  if (!base_data)
-    goto fail;
+  u8 base_data[base_size];
 
   base_data[0] = 'n';
   base_data[1] = 'a';
@@ -777,15 +774,11 @@ void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
   i += base_size;
   memcpy(*data + i, cart_data, cart_size);
 
-  free(base_data);
   free(cart_data);
 
 fail:
   *qty = 0;
-  free(base_data);
   free(cart_data);
-  if (*data)
-    free(*data);
   *data = NULL;
 }
 

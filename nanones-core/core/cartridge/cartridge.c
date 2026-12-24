@@ -414,10 +414,7 @@ void Cartridge_get_save_data(NesCartridge *cart, u8 **data, size *qty) {
   size cart_size = (3 * 3 * 8) + 8 + cart->prg.rom.qty + cart->prg.ram.qty +
                    cart->prg.nvram.qty + cart->chr.rom.qty + cart->chr.ram.qty +
                    cart->chr.nvram.qty + cart->trainer.qty + 17;
-  u8  *cart_data = calloc(cart_size, sizeof(u8));
-
-  if (!cart_data)
-    goto fail;
+  u8   cart_data[cart_size];
 
   size i = 0;
   load_nes_memory(cart_data, &i, cart->prg);
@@ -463,12 +460,10 @@ void Cartridge_get_save_data(NesCartridge *cart, u8 **data, size *qty) {
   i += cart_size;
   memcpy(*data + i, mapper_data, mapper_size);
 
-  free(cart_data);
   free(mapper_data);
 
 fail:
   *data = NULL;
-  free(cart_data);
   free(mapper_data);
   *qty = 0;
 }
