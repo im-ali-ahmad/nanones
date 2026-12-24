@@ -355,6 +355,10 @@ void Application::open_rom_dialog() {
 void Application::save_state_dialog() {
   if (!runtime_.loaded())
     return;
+
+  was_paused_before_dialog_ = runtime_.paused();
+  runtime_.set_paused(true);
+
   const SDL_DialogFileFilter filters[] = {
     {"nanoNES state", "sav"}
   };
@@ -364,12 +368,14 @@ void Application::save_state_dialog() {
       if (files && files[0] && !app->runtime_.save_state(files[0])) {
         app->status_ = "Could not save state";
       }
+      app->audio_.flush();
+      app->runtime_.set_paused(app->was_paused_before_dialog_);
     },
     this,
     window_,
     filters,
     1,
-    "game.sav"
+    "game.nanones.sav"
   );
 }
 

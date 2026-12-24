@@ -57,6 +57,7 @@ public:
   int               mapper_          = -1;
   float             core_fps_        = 60.0988f;
   std::atomic<bool> audio_enabled_{true};
+  bool              was_paused_before_dialog_ = false;
 };
 
 #endif

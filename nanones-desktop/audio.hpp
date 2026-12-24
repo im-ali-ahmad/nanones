@@ -17,6 +17,7 @@ public:
   void                    set_muted(bool muted);
   void                    set_volume(float volume);
   bool                    enabled() const;
+  void                    flush();
 
 private:
   SDL_AudioStream      *stream_ = nullptr;

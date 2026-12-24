@@ -206,6 +206,8 @@ bool EmulatorRuntime::save_state(const char *path) {
 
   free(sav);
   free(data);
+
+  next_deadline_ns_ = 0;
   return true;
 }
 

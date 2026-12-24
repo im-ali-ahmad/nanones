@@ -42,9 +42,10 @@ void AudioOutput::push(float sample) {
   if (!enabled_.load(std::memory_order_relaxed) || !std::isfinite(sample)) {
     return;
   }
-  const uint32_t write = write_.load(std::memory_order_relaxed);
-  const uint32_t read  = read_.load(std::memory_order_acquire);
-  if (write - read >= Capacity) {
+  const uint32_t     write = write_.load(std::memory_order_relaxed);
+  const uint32_t     read  = read_.load(std::memory_order_acquire);
+  constexpr uint32_t MaxBufferedSamples = 4096;
+  if (write - read >= std::min<uint32_t>(Capacity, MaxBufferedSamples)) {
     return;
   }
   ring_[write & (Capacity - 1)] = sample;
@@ -128,4 +129,13 @@ void AudioOutput::set_volume(float volume) {
 
 bool AudioOutput::enabled() const {
   return enabled_.load(std::memory_order_acquire);
+}
+
+void AudioOutput::flush() {
+  if (stream_) {
+    SDL_ClearAudioStream(stream_);
+  }
+  read_.store(
+    write_.load(std::memory_order_acquire), std::memory_order_release
+  );
 }
