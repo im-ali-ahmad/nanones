@@ -27,6 +27,33 @@ Measured on an AMD Ryzen 3 7330U laptop:
 
 Results depend on hardware and workload. These figures represent emulation throughput, not native NES refresh rates.
 
+## Screenshots
+
+| 'Super Mario' on nanoNES                                          | 'Konami Contra' on nanoNES                               | 'Battleloads Double Dragon' on nanoNES                             |
+| ----------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------ |
+| ![Super Mario NANONES](assets/screenshots/supermario-nanones.png) | ![Contra NANONES](assets/screenshots/contra-nanones.png) | ![Battleloads NANONES](assets/screenshots/battleloads-nanones.png) |
+
+<details open>
+<summary><b>Super Mario — nanoNES</b></summary>
+
+https://github.com/user-attachments/assets/f7fa65b6-eeea-44ad-b83d-dcee0bbae9d1
+
+</details>
+
+<details>
+<summary><b>Contra — nanoNES</b></summary>
+
+https://github.com/user-attachments/assets/4e248d48-484a-4766-bd71-85d7ca013fac
+
+</details>
+
+<details>
+<summary><b>Battleloads Double Dragon — nanoNES</b></summary>
+
+https://github.com/user-attachments/assets/1019fdc7-71be-4a9d-8afa-5ede9161b2a5
+
+</details>
+
 ## Architecture
 
 ```text
@@ -145,3 +172,9 @@ See `nanones-core/emulator.h` for the complete API.
 ## License
 
 Distributed under the [MIT License](LICENSE).
+
+## Disclaimer & Third-Party Trademarks
+
+All video game screenshots, titles, characters, and related imagery displayed in this repository are the property of their respective copyright holders and trademark owners.
+
+These images are used strictly for non-commercial, educational, and technical demonstration purposes (such as showcasing shader effects). No copyright infringement is intended, and the use of these assets does not imply any affiliation with, sponsorship by, or endorsement from the respective game publishers or developers.
