@@ -55,49 +55,223 @@ static std::string format_arguments(int argc, char **argv) {
   return stream.str();
 }
 
+static void print_help() {
+  std::puts(
+    "nanoNES - Nintendo Entertainment System Emulator\n"
+    "\n"
+    "Usage:\n"
+    "  nanones [OPTIONS] <rom>\n"
+    "\n"
+    "Region options (mutually exclusive):\n"
+    "  --ntsc          Force NTSC region\n"
+    "  --pal           Force PAL region\n"
+    "  --dendy         Force Dendy region\n"
+    "\n"
+    "Emulation options:\n"
+    "  --max           Uncapped emulation speed\n"
+    "  --paused        Start emulation paused\n"
+    "\n"
+    "Video options:\n"
+    "  --crt           Enable CRT shader\n"
+    "  --smooth        Enable smooth filtering\n"
+    "  --fullscreen    Start in fullscreen mode\n"
+    "\n"
+    "General options:\n"
+    "  -h, --help      Display this help message\n"
+    "  --              End option parsing\n"
+    "\n"
+    "Examples:\n"
+    "  nanones game.nes\n"
+    "  nanones --ntsc game.nes\n"
+    "  nanones --pal --max game.nes\n"
+    "  nanones --dendy --crt game.nes\n"
+    "  nanones --fullscreen --smooth game.nes\n"
+    "  nanones --ntsc --max --paused game.nes\n"
+  );
+}
+
+struct CommandLineOptions {
+  std::string rom;
+  int         region           = -1;
+  bool        region_specified = false;
+
+  bool max_mode    = false;
+  bool paused      = false;
+  bool crt         = false;
+  bool smooth      = false;
+  bool fullscreen  = false;
+  bool help        = false;
+  bool end_options = false;
+
+  bool visual_option_specified = false;
+};
+
+static bool
+parse_arguments(int argc, char **argv, CommandLineOptions &options) {
+  for (int i = 1; i < argc; ++i) {
+    const char *arg = argv[i];
+
+    if (!options.end_options && std::strcmp(arg, "--") == 0) {
+      options.end_options = true;
+      continue;
+    }
+
+    if (
+      !options.end_options &&
+      (std::strcmp(arg, "--help") == 0 || std::strcmp(arg, "-h") == 0)
+    ) {
+      options.help = true;
+      return true;
+    }
+
+    if (
+      !options.end_options &&
+      (std::strcmp(arg, "--ntsc") == 0 || std::strcmp(arg, "--pal") == 0 ||
+       std::strcmp(arg, "--dendy") == 0)
+    ) {
+
+      if (options.region_specified) {
+        std::fprintf(stderr, "Error: Region options are mutually exclusive.\n");
+        return false;
+      }
+
+      options.region_specified = true;
+
+      if (std::strcmp(arg, "--ntsc") == 0) {
+        options.region = 0;
+      } else if (std::strcmp(arg, "--pal") == 0) {
+        options.region = 1;
+      } else {
+        options.region = 2;
+      }
+
+      continue;
+    }
+
+    if (!options.end_options && std::strcmp(arg, "--max") == 0) {
+      options.max_mode = true;
+      continue;
+    }
+
+    if (!options.end_options && std::strcmp(arg, "--paused") == 0) {
+      options.paused = true;
+      continue;
+    }
+
+    if (!options.end_options && std::strcmp(arg, "--fullscreen") == 0) {
+      options.fullscreen = true;
+      continue;
+    }
+
+    if (
+      !options.end_options &&
+      (std::strcmp(arg, "--crt") == 0 || std::strcmp(arg, "--smooth") == 0)
+    ) {
+
+      if (options.visual_option_specified) {
+        std::fprintf(stderr, "Error: Choose either --crt or --smooth.\n");
+        return false;
+      }
+
+      options.visual_option_specified = true;
+
+      if (std::strcmp(arg, "--crt") == 0) {
+        options.crt = true;
+      } else {
+        options.smooth = true;
+      }
+
+      continue;
+    }
+
+    if (!options.end_options && arg[0] == '-') {
+      std::fprintf(stderr, "Error: Unknown option: %s\n", arg);
+      std::fprintf(stderr, "Use --help to see available options.\n");
+      return false;
+    }
+
+    if (!options.rom.empty()) {
+      std::fprintf(stderr, "Error: Only one ROM file can be specified.\n");
+      return false;
+    }
+
+    options.rom = arg;
+  }
+
+  return true;
+}
+
 int main(int argc, char **argv) {
   std::setvbuf(stderr, nullptr, _IONBF, 0);
 
   log_message("INFO", "nanoNES starting");
   log_message("INFO", "Command: " + format_arguments(argc, argv));
 
-  const char *rom          = nullptr;
-  bool        start_max    = false;
-  bool        start_paused = false;
-
+  CommandLineOptions options;
   log_message("INFO", "Parsing command-line arguments");
 
-  for (int i = 1; i < argc; ++i) {
-    if (std::strcmp(argv[i], "--max") == 0) {
-      start_max = true;
-      log_message("INFO", "Maximum-speed mode requested");
-    } else if (std::strcmp(argv[i], "--paused") == 0) {
-      start_paused = true;
-      log_message("INFO", "Paused startup requested");
-    } else if (std::strcmp(argv[i], "--help") == 0) {
-      log_message("INFO", "Displaying command-line help");
-      std::puts("nanoNES [ROM.nes] [--max] [--paused]");
-      return 0;
-    } else if (argv[i][0] == '-') {
-      log_message("ERROR", "Unknown option: " + std::string(argv[i]));
-      std::fprintf(stderr, "Unknown option: %s\n", argv[i]);
-      return 2;
-    } else if (!rom) {
-      rom = argv[i];
-      log_message("INFO", "ROM selected: " + std::string(rom));
-    } else {
-      log_message("ERROR", "Multiple ROM files specified");
-      std::fputs("Only one ROM can be specified.\n", stderr);
-      return 2;
-    }
+  if (!parse_arguments(argc, argv, options)) {
+    return 2;
+  }
+
+  if (options.help) {
+    print_help();
+    return 0;
+  }
+
+  const char *region_name = "Automatic";
+
+  switch (options.region) {
+    case 0:
+      region_name = "NTSC";
+      break;
+
+    case 1:
+      region_name = "PAL";
+      break;
+
+    case 2:
+      region_name = "Dendy";
+      break;
+
+    default:
+      break;
+  }
+
+  log_message("INFO", "Region: " + std::string(region_name));
+
+  log_message(
+    "INFO",
+    std::string("Max mode: ") + (options.max_mode ? "Enabled" : "Disabled")
+  );
+
+  log_message(
+    "INFO", std::string("Paused: ") + (options.paused ? "Yes" : "No")
+  );
+
+  log_message(
+    "INFO", std::string("CRT shader: ") + (options.crt ? "Enabled" : "Disabled")
+  );
+
+  log_message(
+    "INFO",
+    std::string("Smooth filtering: ") +
+      (options.smooth ? "Enabled" : "Disabled")
+  );
+
+  log_message(
+    "INFO",
+    std::string("Fullscreen: ") + (options.fullscreen ? "Enabled" : "Disabled")
+  );
+
+  if (!options.rom.empty()) {
+    log_message("INFO", "ROM: " + options.rom);
   }
 
   log_message("INFO", "Creating application");
-
   Application app;
 
   log_message("INFO", "Initializing application");
-
   const auto initialization_start = Clock::now();
 
   if (!app.initialize()) {
@@ -111,8 +285,8 @@ int main(int argc, char **argv) {
         " seconds"
     );
 
-    log_error("Application::initialize() returned false");
     log_error(app.status_.c_str());
+    app.shutdown();
     return 1;
   }
 
@@ -124,6 +298,28 @@ int main(int argc, char **argv) {
     "Application initialized successfully in " +
       std::to_string(initialization_time) + " seconds"
   );
+
+  app.runtime_.force_region(options.region);
+
+  log_message(
+    "INFO", "Region override configured: " + std::string(region_name)
+  );
+
+  app.crt_enabled_   = options.crt;
+  app.smooth_filter_ = options.smooth;
+
+  if (options.fullscreen) {
+    app.fullscreen_ = true;
+
+    SDL_SetWindowFullscreen(app.window_, true);
+
+    log_message("INFO", "Fullscreen enabled");
+  }
+
+  if (options.max_mode) {
+    log_message("INFO", "Enabling maximum-speed mode");
+    app.set_max_mode(true);
+  }
 
   if (app.window_) {
     int width  = 0;
@@ -138,17 +334,12 @@ int main(int argc, char **argv) {
     );
   }
 
-  if (start_max) {
-    log_message("INFO", "Enabling maximum-speed mode");
-    app.set_max_mode(true);
-  }
-
-  if (rom) {
-    log_message("INFO", "Loading ROM: " + std::string(rom));
+  if (!options.rom.empty()) {
+    log_message("INFO", "Loading ROM: " + options.rom);
 
     const auto rom_start = Clock::now();
 
-    if (!app.load_rom(rom)) {
+    if (!app.load_rom(options.rom.c_str())) {
       const auto elapsed =
         std::chrono::duration<double>(Clock::now() - rom_start).count();
 
@@ -157,7 +348,7 @@ int main(int argc, char **argv) {
         "ROM loading failed after " + std::to_string(elapsed) + " seconds"
       );
 
-      log_error("Application::load_rom() returned false");
+      log_error(app.status_.c_str());
 
       log_message("INFO", "Shutting down application");
       app.shutdown();
@@ -184,7 +375,7 @@ int main(int argc, char **argv) {
     log_message("INFO", "Starting without a ROM");
   }
 
-  if (start_paused) {
+  if (options.paused && !options.rom.empty()) {
     log_message("INFO", "Pausing emulation");
     app.set_paused(true);
   }
@@ -193,7 +384,6 @@ int main(int argc, char **argv) {
   log_message("INFO", "Entering main event loop");
 
   const auto runtime_start = Clock::now();
-
   app.run();
 
   const auto runtime_elapsed =
@@ -206,7 +396,6 @@ int main(int argc, char **argv) {
   );
 
   log_message("INFO", "Stopping application");
-
   app.shutdown();
 
   log_message("INFO", "Application shutdown complete");

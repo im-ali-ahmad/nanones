@@ -60,49 +60,49 @@ static std::filesystem::path g_pref_dir;
 
 static const char *kDefaultImGuiIni = R"INI(
 [Window][WindowOverViewport_11111111]
-Pos=0,19
-Size=1000,781
+Pos=0,25
+Size=1000,775
 Collapsed=0
-LastUsed=20261220
+LastUsed=20261225
 
 [Window][Debug##Default]
 Pos=60,60
 Size=400,400
 Collapsed=0
-LastUsed=20261220
+LastUsed=20261225
 
 [Window][Emulator]
-Pos=0,19
-Size=825,718
+Pos=0,25
+Size=762,775
 Collapsed=0
 DockId=0x00000001,0
-LastUsed=20261220
+LastUsed=20261225
 
 [Window][Performance]
-Pos=827,19
-Size=173,718
+Pos=764,25
+Size=236,775
 Collapsed=0
 DockId=0x00000002,0
-LastUsed=20261220
+LastUsed=20261225
 
 [Window][Settings]
 Pos=60,60
-Size=218,644
+Size=360,644
 Collapsed=0
-LastUsed=20261220
+LastUsed=20261225
 
 [Window][About nanoNES]
 Pos=60,60
-Size=364,258
+Size=390,379
 Collapsed=0
-LastUsed=20261220
+LastUsed=20261225
 
 [Docking][Data]
-DockSpace       ID=0x08BD597D Window=0x1BBC0F80 Pos=0,19 Size=1000,781 Split=Y Selected=0x4B07C626
+DockSpace       ID=0x08BD597D Window=0x1BBC0F80 Pos=0,25 Size=1000,775 Split=Y Selected=0x4B07C626
   DockNode      ID=0x00000005 Parent=0x08BD597D SizeRef=1000,718 Split=Y
     DockNode    ID=0x00000003 Parent=0x00000005 SizeRef=1000,712 Split=X
-      DockNode  ID=0x00000001 Parent=0x00000003 SizeRef=825,781 CentralNode=1 Selected=0x4B07C626
-      DockNode  ID=0x00000002 Parent=0x00000003 SizeRef=173,781 Selected=0x726D8899
+      DockNode  ID=0x00000001 Parent=0x00000003 SizeRef=762,781 CentralNode=1 Selected=0x4B07C626
+      DockNode  ID=0x00000002 Parent=0x00000003 SizeRef=236,781 Selected=0x726D8899
     DockNode    ID=0x00000004 Parent=0x00000005 SizeRef=1000,67 Selected=0x96319633
   DockNode      ID=0x00000006 Parent=0x08BD597D SizeRef=1000,61 Selected=0x96319633
 )INI";
@@ -298,6 +298,8 @@ bool Application::load_rom(const char *path) {
   }
   rom_path_           = path;
   status_             = "Loaded " + rom_path_;
+  mapper_             = runtime_.mapper();
+  core_fps_           = runtime_.frame_rate();
   const bool audio_on = !runtime_.max_mode();
   audio_.set_enabled(audio_on);
   runtime_.set_audio_enabled(audio_on);
