@@ -374,7 +374,15 @@ void Application::render_ui() {
 
         ImGui::Spacing();
         ImGui::Text("Volume");
-        ImGui::SliderFloat("##Volume", &volume_, 0.0f, 1.5f, "%.0f%%");
+
+        float volume_percent = volume_ * 100.0f;
+        if (
+          ImGui::SliderFloat(
+            "##Volume", &volume_percent, 0.0f, 150.0f, "%.0f%%"
+          )
+        ) {
+          volume_ = volume_percent / 100.0f;
+        }
 
         ImGui::TextDisabled("Volume can be adjusted up to 150%%.");
 

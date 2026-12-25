@@ -92,18 +92,19 @@ static void print_help() {
 
 struct CommandLineOptions {
   std::string rom;
-  int         region           = -1;
-  bool        region_specified = false;
+  int         region               = -1;
+  bool        region_specified : 1 = false;
 
-  bool max_mode    = false;
-  bool paused      = false;
-  bool crt         = false;
-  bool smooth      = false;
-  bool fullscreen  = false;
-  bool help        = false;
-  bool end_options = false;
+  bool max_mode : 1    = false;
+  bool paused : 1      = false;
+  bool crt : 1         = false;
+  bool smooth : 1      = false;
+  bool fullscreen : 1  = false;
+  bool help : 1        = false;
+  bool end_options : 1 = false;
+  bool verion : 1      = false;
 
-  bool visual_option_specified = false;
+  bool visual_option_specified : 1 = false;
 };
 
 static bool
@@ -114,6 +115,14 @@ parse_arguments(int argc, char **argv, CommandLineOptions &options) {
     if (!options.end_options && std::strcmp(arg, "--") == 0) {
       options.end_options = true;
       continue;
+    }
+
+    if (
+      !options.end_options &&
+      (std::strcmp(arg, "--version") == 0 || std::strcmp(arg, "-v") == 0)
+    ) {
+      options.verion = true;
+      return true;
     }
 
     if (
@@ -216,6 +225,16 @@ int main(int argc, char **argv) {
 
   if (options.help) {
     print_help();
+    return 0;
+  }
+
+  if (options.verion) {
+    std::fprintf(
+      stdout,
+      "nanoNES CORE version: %s\nnanoNES APP version:  %s\n",
+      NANONES_CORE_VERSION,
+      NANONES_DESKTOP_VERSION
+    );
     return 0;
   }
 
