@@ -5,48 +5,6 @@
 #include <stdio.h>
 #include <string.h>
 
-const static u32 COLOR_PALETTE_NTSC[64] = {
-  0xFF666666, 0xFF002A88, 0xFF1412A7, 0xFF3B00A4, 0xFF5C007E, 0xFF6E0040,
-  0xFF6C0600, 0xFF561D00, 0xFF333500, 0xFF0B4800, 0xFF005200, 0xFF004F08,
-  0xFF00404D, 0xFF000000, 0xFF000000, 0xFF000000, 0xFFADADAD, 0xFF155FD9,
-  0xFF4240FF, 0xFF7527FE, 0xFFA01ACC, 0xFFB71E7B, 0xFFB53120, 0xFF994E00,
-  0xFF6B6D00, 0xFF388700, 0xFF0C9300, 0xFF008F32, 0xFF007C8D, 0xFF000000,
-  0xFF000000, 0xFF000000, 0xFFFFFEFF, 0xFF64B0FF, 0xFF9290FF, 0xFFC676FF,
-  0xFFF36AFF, 0xFFFE6ECC, 0xFFFE8170, 0xFFEA9E22, 0xFFBCBE00, 0xFF88D800,
-  0xFF5CE430, 0xFF45E082, 0xFF48CDDE, 0xFF4F4F4F, 0xFF000000, 0xFF000000,
-  0xFFFFFEFF, 0xFFC0DFFF, 0xFFD3D2FF, 0xFFE8C8FF, 0xFFFBC2FF, 0xFFFEC4EA,
-  0xFFFECCC5, 0xFFF2DAA3, 0xFFE4E4A4, 0xFFCCEB94, 0xFFB3F2AC, 0xFFA5ECB8,
-  0xFFA9DFEF, 0xFFB8B8B8, 0xFF000000, 0xFF000000,
-};
-
-const static u32 COLOR_PALETTE_PAL[64] = {
-  0xFF717372, 0xFF002F8E, 0xFF1015B4, 0xFF3700AF, 0xFF62008E, 0xFF750047,
-  0xFF710200, 0xFF5F1C00, 0xFF3B3800, 0xFF0E4B00, 0xFF005700, 0xFF005902,
-  0xFF004649, 0xFF000000, 0xFF000000, 0xFF000000, 0xFFBEBEBE, 0xFF1068E2,
-  0xFF3F45FF, 0xFF772AFF, 0xFFA81CE1, 0xFFC21E89, 0xFFC23128, 0xFFA65000,
-  0xFF767300, 0xFF3F8E00, 0xFF0F9D00, 0xFF00992A, 0xFF00878E, 0xFF000000,
-  0xFF000000, 0xFF000000, 0xFFFFFFFF, 0xFF6AC2FF, 0xFF999EFF, 0xFFD284FF,
-  0xFFFF76FF, 0xFFFF78E5, 0xFFFF8B82, 0xFFFFAA2F, 0xFFD0CD00, 0xFF99E800,
-  0xFF6AF730, 0xFF4CF384, 0xFF4EE1E8, 0xFF585A57, 0xFF000000, 0xFF000000,
-  0xFFFFFFFF, 0xFFCEF3FF, 0xFFE4E7FF, 0xFFF8D9FF, 0xFFFFD4FF, 0xFFFFD6FF,
-  0xFFFFDCD7, 0xFFFFEAB6, 0xFFF7F6A1, 0xFFE3FFA4, 0xFFCFFFB6, 0xFFC2FFD9,
-  0xFFC4FFFF, 0xFFC9C9C9, 0xFF000000, 0xFF000000,
-};
-
-const static u32 COLOR_PALETTE_DENDY[64] = {
-  0xFF717372, 0xFF002F8E, 0xFF1015B4, 0xFF3700AF, 0xFF62008E, 0xFF750047,
-  0xFF710200, 0xFF5F1C00, 0xFF3B3800, 0xFF0E4B00, 0xFF005700, 0xFF005902,
-  0xFF004649, 0xFF000000, 0xFF000000, 0xFF000000, 0xFFBEBEBE, 0xFF1068E2,
-  0xFF3F45FF, 0xFF772AFF, 0xFFA81CE1, 0xFFC21E89, 0xFFC23128, 0xFFA65000,
-  0xFF767300, 0xFF3F8E00, 0xFF0F9D00, 0xFF00992A, 0xFF00878E, 0xFF000000,
-  0xFF000000, 0xFF000000, 0xFFFFFFFF, 0xFF6AC2FF, 0xFF999EFF, 0xFFD284FF,
-  0xFFFF76FF, 0xFFFF78E5, 0xFFFF8B82, 0xFFFFAA2F, 0xFFD0CD00, 0xFF99E800,
-  0xFF6AF730, 0xFF4CF384, 0xFF4EE1E8, 0xFF585A57, 0xFF000000, 0xFF000000,
-  0xFFFFFFFF, 0xFFCEF3FF, 0xFFE4E7FF, 0xFFF8D9FF, 0xFFFFD4FF, 0xFFFFD6FF,
-  0xFFFFDCD7, 0xFFFFEAB6, 0xFFF7F6A1, 0xFFE3FFA4, 0xFFCFFFB6, 0xFFC2FFD9,
-  0xFFC4FFFF, 0xFFC9C9C9, 0xFF000000, 0xFF000000,
-};
-
 static inline bool validate_emulator(NesEmulator *emu) {
   return emu && emu->memory && emu->memory->cpu && emu->memory->ppu &&
          emu->memory->emulator && emu->memory->on_audio_ready &&
@@ -72,13 +30,7 @@ static inline void audioready(NesEmulator *emu, f64 sample) {
   emu->on_audio_ready(sample);
 }
 
-static inline void frameready(NesEmulator *emu, raw_frame raw) {
-  framebuffer buffer;
-
-  for (u16 i = 0; i < 61440; i++) {
-    buffer[i] = emu->palette[raw[i]];
-  }
-
+static inline void frameready(NesEmulator *emu, framebuffer buffer) {
   emu->on_frame_ready(buffer);
 }
 
@@ -96,7 +48,6 @@ NesEmulator *NesEmulator_new(
   if (emu) {
     emu->on_audio_ready = on_audio_ready;
     emu->on_frame_ready = on_frame_ready;
-    emu->palette        = COLOR_PALETTE_NTSC;
 
     emu->memory =
       GlobalMemory_new(emu, audio_sample_rate, audioready, frameready);
@@ -231,20 +182,18 @@ void NesEmulator_load_game_data(
 
     switch (cartridge->region) {
       case NTSC:
-        emu->palette    = COLOR_PALETTE_NTSC;
         emu->FRAME_RATE = 60.0988138974;
         break;
 
       case PAL:
-        emu->palette    = COLOR_PALETTE_PAL;
         emu->FRAME_RATE = 50.0069789082;
         break;
 
       case DENDY:
-        emu->palette    = COLOR_PALETTE_DENDY;
         emu->FRAME_RATE = 50.0069789082;
         break;
     }
+
   } else if (error && !*error) {
     set_error(error, "Failed to load game data.");
   }
@@ -263,7 +212,6 @@ void NesEmulator_dump(NesEmulator *emu) {
 
     emu->on_audio_ready = NULL;
     emu->on_frame_ready = NULL;
-    emu->palette        = NULL;
     free(emu);
   }
 }
@@ -285,7 +233,6 @@ bool NesEmulator_unload(NesEmulator *emu) {
     return false;
   }
 
-  emu->palette    = COLOR_PALETTE_NTSC;
   emu->FRAME_RATE = 0.0;
   return true;
 }

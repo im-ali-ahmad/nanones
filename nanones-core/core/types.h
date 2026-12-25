@@ -65,7 +65,7 @@ static inline void Memory_dump(Memory *mem) {
   }
 }
 
-typedef u8 raw_frame[61440];
+typedef u32 framebuffer[61440];
 
 static const f64 PULSE_OUT[31] = {
   0.0,  0.01, 0.02, 0.03, 0.04, 0.06, 0.07, 0.08, 0.09, 0.1,  0.1,

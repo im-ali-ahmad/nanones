@@ -3,6 +3,48 @@
 
 #include <string.h>
 
+const static u32 COLOR_PALETTE_NTSC[64] = {
+  0xFF666666, 0xFF002A88, 0xFF1412A7, 0xFF3B00A4, 0xFF5C007E, 0xFF6E0040,
+  0xFF6C0600, 0xFF561D00, 0xFF333500, 0xFF0B4800, 0xFF005200, 0xFF004F08,
+  0xFF00404D, 0xFF000000, 0xFF000000, 0xFF000000, 0xFFADADAD, 0xFF155FD9,
+  0xFF4240FF, 0xFF7527FE, 0xFFA01ACC, 0xFFB71E7B, 0xFFB53120, 0xFF994E00,
+  0xFF6B6D00, 0xFF388700, 0xFF0C9300, 0xFF008F32, 0xFF007C8D, 0xFF000000,
+  0xFF000000, 0xFF000000, 0xFFFFFEFF, 0xFF64B0FF, 0xFF9290FF, 0xFFC676FF,
+  0xFFF36AFF, 0xFFFE6ECC, 0xFFFE8170, 0xFFEA9E22, 0xFFBCBE00, 0xFF88D800,
+  0xFF5CE430, 0xFF45E082, 0xFF48CDDE, 0xFF4F4F4F, 0xFF000000, 0xFF000000,
+  0xFFFFFEFF, 0xFFC0DFFF, 0xFFD3D2FF, 0xFFE8C8FF, 0xFFFBC2FF, 0xFFFEC4EA,
+  0xFFFECCC5, 0xFFF2DAA3, 0xFFE4E4A4, 0xFFCCEB94, 0xFFB3F2AC, 0xFFA5ECB8,
+  0xFFA9DFEF, 0xFFB8B8B8, 0xFF000000, 0xFF000000,
+};
+
+const static u32 COLOR_PALETTE_PAL[64] = {
+  0xFF717372, 0xFF002F8E, 0xFF1015B4, 0xFF3700AF, 0xFF62008E, 0xFF750047,
+  0xFF710200, 0xFF5F1C00, 0xFF3B3800, 0xFF0E4B00, 0xFF005700, 0xFF005902,
+  0xFF004649, 0xFF000000, 0xFF000000, 0xFF000000, 0xFFBEBEBE, 0xFF1068E2,
+  0xFF3F45FF, 0xFF772AFF, 0xFFA81CE1, 0xFFC21E89, 0xFFC23128, 0xFFA65000,
+  0xFF767300, 0xFF3F8E00, 0xFF0F9D00, 0xFF00992A, 0xFF00878E, 0xFF000000,
+  0xFF000000, 0xFF000000, 0xFFFFFFFF, 0xFF6AC2FF, 0xFF999EFF, 0xFFD284FF,
+  0xFFFF76FF, 0xFFFF78E5, 0xFFFF8B82, 0xFFFFAA2F, 0xFFD0CD00, 0xFF99E800,
+  0xFF6AF730, 0xFF4CF384, 0xFF4EE1E8, 0xFF585A57, 0xFF000000, 0xFF000000,
+  0xFFFFFFFF, 0xFFCEF3FF, 0xFFE4E7FF, 0xFFF8D9FF, 0xFFFFD4FF, 0xFFFFD6FF,
+  0xFFFFDCD7, 0xFFFFEAB6, 0xFFF7F6A1, 0xFFE3FFA4, 0xFFCFFFB6, 0xFFC2FFD9,
+  0xFFC4FFFF, 0xFFC9C9C9, 0xFF000000, 0xFF000000,
+};
+
+const static u32 COLOR_PALETTE_DENDY[64] = {
+  0xFF717372, 0xFF002F8E, 0xFF1015B4, 0xFF3700AF, 0xFF62008E, 0xFF750047,
+  0xFF710200, 0xFF5F1C00, 0xFF3B3800, 0xFF0E4B00, 0xFF005700, 0xFF005902,
+  0xFF004649, 0xFF000000, 0xFF000000, 0xFF000000, 0xFFBEBEBE, 0xFF1068E2,
+  0xFF3F45FF, 0xFF772AFF, 0xFFA81CE1, 0xFFC21E89, 0xFFC23128, 0xFFA65000,
+  0xFF767300, 0xFF3F8E00, 0xFF0F9D00, 0xFF00992A, 0xFF00878E, 0xFF000000,
+  0xFF000000, 0xFF000000, 0xFFFFFFFF, 0xFF6AC2FF, 0xFF999EFF, 0xFFD284FF,
+  0xFFFF76FF, 0xFFFF78E5, 0xFFFF8B82, 0xFFFFAA2F, 0xFFD0CD00, 0xFF99E800,
+  0xFF6AF730, 0xFF4CF384, 0xFF4EE1E8, 0xFF585A57, 0xFF000000, 0xFF000000,
+  0xFFFFFFFF, 0xFFCEF3FF, 0xFFE4E7FF, 0xFFF8D9FF, 0xFFFFD4FF, 0xFFFFD6FF,
+  0xFFFFDCD7, 0xFFFFEAB6, 0xFFF7F6A1, 0xFFE3FFA4, 0xFFCFFFB6, 0xFFC2FFD9,
+  0xFFC4FFFF, 0xFFC9C9C9, 0xFF000000, 0xFF000000,
+};
+
 enum PALConstants {
   PAL_SCANLINES         = 312,
   PAL_PRERENDER         = 311,
@@ -599,10 +641,31 @@ static inline void evaluate_sprites(NesPPU *p, NesRegion region) {
   }
 }
 
-static inline void render_pixel(NesPPU *p) {
-  u16  x             = p->dot - 1;
-  u16  y             = p->scanline;
-  bool sprite_output = (p->mask & 0x10) && (x >= 8 || (p->mask & 0x04));
+static inline void apply_emphasis(u8 *r, u8 *g, u8 *b, u8 mask) {
+  if (mask & 0x20) {
+    *g = (u8)((*g * 3) >> 2);
+    *b = (u8)((*b * 3) >> 2);
+  }
+
+  if (mask & 0x40) {
+    *r = (u8)((*r * 3) >> 2);
+    *b = (u8)((*b * 3) >> 2);
+  }
+
+  if (mask & 0x80) {
+    *r = (u8)((*r * 3) >> 2);
+    *g = (u8)((*g * 3) >> 2);
+  }
+}
+
+static inline void render_pixel(NesPPU *p, NesRegion region) {
+  const u16 x    = p->dot - 1;
+  const u16 y    = p->scanline;
+  const u8  mask = p->mask;
+
+  const bool rendering     = (mask & 0x18) != 0;
+  const bool bg_output     = (mask & 0x08) && (x >= 8 || (mask & 0x02));
+  const bool sprite_output = (mask & 0x10) && (x >= 8 || (mask & 0x04));
 
   u8 bg_pixel   = 0;
   u8 bg_palette = 0;
@@ -612,8 +675,8 @@ static inline void render_pixel(NesPPU *p) {
   u8 sprite_attributes = 0;
   u8 sprite_index      = 0xFF;
 
-  if ((p->mask & 0x08) && (x >= 8 || (p->mask & 0x02))) {
-    u16 mux = (u16)(0x8000 >> p->fine_x);
+  if (bg_output) {
+    const u16 mux = (u16)(0x8000 >> p->fine_x);
 
     bg_pixel = (u8)(((p->bg_pattern_shift_low & mux) != 0) |
                     (((p->bg_pattern_shift_high & mux) != 0) << 1));
@@ -622,27 +685,24 @@ static inline void render_pixel(NesPPU *p) {
                       (((p->bg_attribute_shift_high & mux) != 0) << 1));
   }
 
-  if (p->rendering_enabled) {
+  if (rendering) {
     for (u8 i = 0; i < p->sprite_count; i++) {
       if (p->sprite_x_counter[i]) {
         p->sprite_x_counter[i]--;
         continue;
       }
 
-      u8 pixel = (u8)(((p->sprite_pattern_low[i] & 0x80) != 0) |
-                      (((p->sprite_pattern_high[i] & 0x80) != 0) << 1));
+      const u8 pixel = (u8)(((p->sprite_pattern_low[i] & 0x80) != 0) |
+                            (((p->sprite_pattern_high[i] & 0x80) != 0) << 1));
 
       p->sprite_pattern_low[i] <<= 1;
       p->sprite_pattern_high[i] <<= 1;
 
       if (pixel && !sprite_pixel && sprite_output) {
-        sprite_pixel = pixel;
-
-        sprite_palette = p->sprite_attributes[i] & 0x03;
-
+        sprite_pixel      = pixel;
+        sprite_palette    = p->sprite_attributes[i] & 0x03;
         sprite_attributes = p->sprite_attributes[i];
-
-        sprite_index = p->sprite_indices[i];
+        sprite_index      = p->sprite_indices[i];
       }
     }
   }
@@ -657,29 +717,37 @@ static inline void render_pixel(NesPPU *p) {
 
   if (
     bg_pixel && sprite_pixel && sprite_index == 0 && x != 255 &&
-    (p->mask & 0x18) == 0x18 && (x >= 8 || (p->mask & 0x06) == 0x06)
+    (mask & 0x18) == 0x18 && (x >= 8 || (mask & 0x06) == 0x06)
   ) {
     p->sprite_zero_hit = true;
     p->status |= 0x40;
   }
 
-  u16 palette_address;
+  u16 palette_address = 0x3F00;
 
   if (sprite_pixel && (!bg_pixel || !(sprite_attributes & 0x20))) {
-    palette_address = (u16)(0x3F10 + sprite_palette * 4 + sprite_pixel);
+    palette_address = (u16)(0x3F10 + (sprite_palette << 2) + sprite_pixel);
   } else if (bg_pixel) {
-    palette_address = (u16)(0x3F00 + bg_palette * 4 + bg_pixel);
-  } else {
-    palette_address = 0x3F00;
+    palette_address = (u16)(0x3F00 + (bg_palette << 2) + bg_pixel);
   }
 
-  u8 color = read(p, palette_address) & 0x3F;
+  u8 color_raw = read(p, palette_address) & 0x3F;
 
-  if (p->mask & 0x01) {
-    color &= 0x30;
-  }
+  if (mask & 0x01)
+    color_raw &= 0x30;
 
-  p->framebuffer[y * SCREEN_WIDTH + x] = color;
+  const u32 base_color = region == PAL     ? COLOR_PALETTE_PAL[color_raw]
+                         : region == DENDY ? COLOR_PALETTE_DENDY[color_raw]
+                                           : COLOR_PALETTE_NTSC[color_raw];
+
+  u8 r = (u8)(base_color >> 16);
+  u8 g = (u8)(base_color >> 8);
+  u8 b = (u8)base_color;
+
+  apply_emphasis(&r, &g, &b, mask);
+
+  p->frame[(size_t)y * SCREEN_WIDTH + x] =
+    0xFF000000u | ((u32)r << 16) | ((u32)g << 8) | b;
 }
 
 static inline void clear_sprite_status(NesPPU *p) {
@@ -834,7 +902,7 @@ void NesPPU_tick(NesPPU *p, NesRegion region) {
   }
 
   if (p->scanline < SCREEN_HEIGHT && p->dot >= 1 && p->dot <= SCREEN_WIDTH) {
-    render_pixel(p);
+    render_pixel(p, region);
 
     if (p->dot == SCREEN_WIDTH && p->scanline == SCREEN_HEIGHT - 1) {
       p->frame_ready = true;

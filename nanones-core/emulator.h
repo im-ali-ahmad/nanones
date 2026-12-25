@@ -7,9 +7,7 @@ extern "C" {
 
 #include "core/types.h"
 
-#define NANONES_CORE_VERSION "26.12.25-1"
-
-typedef u32 framebuffer[61440];
+#define NANONES_CORE_VERSION "26.12.25-2"
 
 typedef void OnFrameReady(framebuffer buffer);
 typedef void OnAudioReady(f64 sample);
@@ -34,7 +32,6 @@ typedef struct MainEmulator {
   GlobalMemory *memory;
   OnAudioReady *on_audio_ready;
   OnFrameReady *on_frame_ready;
-  const u32    *palette;
   f64           FRAME_RATE;
 
   NesRegion forced_region;

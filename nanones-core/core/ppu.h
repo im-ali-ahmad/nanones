@@ -15,7 +15,7 @@ typedef struct NesPPU {
   ReadMemory    read;
   WriteMemory   write;
 
-  raw_frame framebuffer;
+  framebuffer frame;
 
   u16 dot;
   u16 scanline;

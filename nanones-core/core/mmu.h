@@ -9,7 +9,7 @@
 
 struct MainEmulator;
 typedef void (*AudioCallback)(struct MainEmulator *emu, f64 sample);
-typedef void (*FrameCallback)(struct MainEmulator *emu, raw_frame framebuffer);
+typedef void (*FrameCallback)(struct MainEmulator *emu, framebuffer framebuffer);
 
 typedef struct GlobalMemory {
   struct MainEmulator *emulator;

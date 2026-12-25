@@ -221,7 +221,7 @@ static inline void tick_ppu(GlobalMemory *m) {
 
   if (m->ppu->frame_ready) {
     m->ppu->frame_ready = false;
-    m->on_frame_ready(m->emulator, m->ppu->framebuffer);
+    m->on_frame_ready(m->emulator, m->ppu->frame);
   }
 }
 
@@ -635,7 +635,7 @@ void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
     i += 24;
 
     for (size x = 0; x < 61440; x++) {
-      base_data[i++] = mem->ppu->framebuffer[x];
+      base_data[i++] = mem->ppu->frame[x];
     }
 
     load_16_bit(base_data, &i, mem->ppu->dot);
@@ -902,7 +902,7 @@ bool GLobalMemory_load_save_data(GlobalMemory *mem, u8 *data, size qty) {
     i += 24;
 
     for (size x = 0; x < 61440; x++) {
-      mem->ppu->framebuffer[x] = data[i++];
+      mem->ppu->frame[x] = data[i++];
     }
 
     mem->ppu->dot         = unload_16_bit(data, &i);
