@@ -27,6 +27,31 @@ Measured on an AMD Ryzen 3 7330U laptop:
 
 Results depend on hardware and workload. These figures represent emulation throughput, not native NES refresh rates.
 
+## Tests
+
+| RESULT  | QTY |
+| ------- | --- |
+| PASSED  | 170 |
+| FAILED  | 0   |
+| UNKNOWN | 1   |
+
+Known test ACCURACY: **100.00%**
+
+For [given ROMs](assets/test-roms) only
+
+## Mappers
+
+|  HEX  | NUMBER | SAVE SUPPORT |
+| :---: | :----: | :----------: |
+| 0x000 |   0    |     YES      |
+| 0x001 |   1    |      NO      |
+| 0x002 |   2    |      NO      |
+| 0x003 |   3    |      NO      |
+| 0x004 |   4    |      NO      |
+| 0x005 |   5    |      NO      |
+| 0x007 |   7    |      NO      |
+| 0x016 |   22   |      NO      |
+
 ## Screenshots
 
 | 'Super Mario' on nanoNES                                          | 'Konami Contra' on nanoNES                               | 'Battleloads Double Dragon' on nanoNES                             |

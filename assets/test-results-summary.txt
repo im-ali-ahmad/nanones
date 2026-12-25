@@ -1,5 +1,0 @@
-Passed:  170
-Failed:  0
-Unknown: 1
-
-ACCURACY: 100.00%

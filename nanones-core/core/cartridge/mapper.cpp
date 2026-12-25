@@ -37,7 +37,7 @@ struct Mapper *Mapper_new(NesCartridge *cartridge, const char **error) {
     case 0x007:
       return (struct Mapper *)(new AxROM(cartridge, cartridge->submapper_id));
 
-    case 0x16:
+    case 0x016:
       return (struct Mapper *)(new VRC2A(cartridge, cartridge->submapper_id));
 
     default:
