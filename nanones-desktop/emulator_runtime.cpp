@@ -3,14 +3,29 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <openssl/sha.h>
+
+void sha256_hex(const uint8_t *data, size_t qty, char sha[65]) {
+  uint8_t hash[SHA256_DIGEST_LENGTH];
+  SHA256(data, qty, hash);
+
+  for (size_t i = 0; i < SHA256_DIGEST_LENGTH; i++) {
+    std::snprintf(sha + (i * 2), 3, "%02x", hash[i]);
+  }
+  sha[64] = '\0';
+}
 
 EmulatorRuntime *EmulatorRuntime::active_ = nullptr;
 
 EmulatorRuntime::EmulatorRuntime()
     : frame_(PixelCount, 0xff000000u) {
   active_ = this;
+  std::memset(sha_of_rom_, '0', 64);
+  sha_of_rom_[64] = '\0';
 }
 
 EmulatorRuntime::~EmulatorRuntime() {
@@ -38,6 +53,29 @@ bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
     return false;
   }
 
+  std::ifstream rom_file(path, std::ios::binary | std::ios::ate);
+  if (!rom_file) {
+    error = "Could not open the ROM file.";
+    return false;
+  }
+  const auto rom_size = rom_file.tellg();
+  if (rom_size <= 0) {
+    error = "The ROM file is empty.";
+    return false;
+  }
+  std::vector<uint8_t> rom_bytes(static_cast<size_t>(rom_size));
+  rom_file.seekg(0);
+  rom_file.read(reinterpret_cast<char *>(rom_bytes.data()), rom_size);
+  if (!rom_file) {
+    error = "Failed to read the ROM file.";
+    return false;
+  }
+
+  NesROM rom_data{rom_bytes.data(), rom_bytes.size()};
+  char   sha[65]{};
+  sha256_hex(rom_bytes.data(), rom_bytes.size(), sha);
+  sha[64] = '\0';
+
   stop();
 
   if (loaded_.load(std::memory_order_acquire)) {
@@ -58,9 +96,7 @@ bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
       emulator_->forced_region_given = false;
     }
 
-    NesEmulator_load_game_file(
-      emulator_, const_cast<char *>(path), &core_error
-    );
+    NesEmulator_load_game_data(emulator_, rom_data, &core_error);
     if (!core_error) {
       NesEmulator_change_audio_rate(emulator_, 48000.0 * speed_.load());
     }
@@ -77,6 +113,7 @@ bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
     return false;
   }
 
+  std::memcpy(sha_of_rom_, sha, 65);
   frame_count_.store(0, std::memory_order_relaxed);
   next_deadline_ns_ = 0;
   update_period();
@@ -181,31 +218,33 @@ bool EmulatorRuntime::save_state(const char *path) {
     return false;
   }
 
-  u8  *data = NULL;
-  size amount;
+  u8  *data   = nullptr;
+  size amount = 0;
 
-  std::lock_guard<std::mutex> lock(core_mutex_);
-  NesEmulator_get_save_data(emulator_, &data, &amount);
+  {
+    std::lock_guard<std::mutex> lock(core_mutex_);
+    NesEmulator_get_save_data(emulator_, &data, &amount);
+  }
+
+  if (!data || amount == 0) {
+    std::free(data);
+    return false;
+  }
 
   std::ofstream file(path, std::ios::binary);
-  if (!file || amount == 0 || data == NULL) {
+  if (!file) {
+    std::free(data);
     return false;
   }
 
-  char *sav = (char *)calloc(amount, sizeof(char));
-  if (sav) {
-    for (size x = 0; x < amount; x++)
-      sav[x] = data[x];
-  } else {
-    free(data);
+  file.write(
+    reinterpret_cast<const char *>(data), static_cast<std::streamsize>(amount)
+  );
+  std::free(data);
+
+  if (!file) {
     return false;
   }
-
-  file.write(sav, amount);
-  file.close();
-
-  free(sav);
-  free(data);
 
   next_deadline_ns_ = 0;
   return true;
@@ -233,8 +272,7 @@ bool EmulatorRuntime::load_state(const char *path) {
   }
 
   std::lock_guard<std::mutex> lock(core_mutex_);
-
-  bool success =
+  const bool                  success =
     NesEmulator_load_save_data(emulator_, data.data(), data.size());
   next_deadline_ns_ = 0;
   return success;
@@ -261,7 +299,7 @@ int EmulatorRuntime::mapper() const {
     return -1;
   }
   std::lock_guard<std::mutex> lock(core_mutex_);
-  return static_cast<int>(NesEmulator_get_current_mapper(emulator_));
+  return NesEmulator_get_current_mapper(emulator_);
 }
 
 bool EmulatorRuntime::jammed() const {

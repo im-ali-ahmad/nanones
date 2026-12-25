@@ -10,9 +10,11 @@ void Application::render_ui() {
     if (ImGui::BeginMenu("File")) {
       if (ImGui::MenuItem("Open ROM", "Ctrl+O"))
         open_rom_dialog();
-      if (ImGui::MenuItem("Save State", nullptr, false, runtime_.loaded()))
+      if (ImGui::MenuItem("Save State", "Ctrl+S", false, runtime_.loaded()))
         save_state_dialog();
-      if (ImGui::MenuItem("Load State", nullptr, false, runtime_.loaded()))
+      if (
+        ImGui::MenuItem("Load State", "Ctrl+Shift+O", false, runtime_.loaded())
+      )
         load_state_dialog();
       ImGui::Separator();
       if (ImGui::MenuItem("Quit"))
@@ -22,7 +24,7 @@ void Application::render_ui() {
 
     if (ImGui::BeginMenu("Emulation")) {
       bool paused = runtime_.paused();
-      if (ImGui::MenuItem(paused ? "Resume" : "Pause", "P", paused))
+      if (ImGui::MenuItem(paused ? "Resume" : "Pause", "Space", paused))
         set_paused(!paused);
       if (ImGui::MenuItem("Soft Reset", nullptr, false, runtime_.loaded()))
         runtime_.reset(false);
@@ -35,8 +37,71 @@ void Application::render_ui() {
       ImGui::EndMenu();
     }
 
+    if (ImGui::BeginMenu("Save Slots")) {
+      const bool rom_loaded = runtime_.loaded();
+
+      for (int i = 0; i < 10; ++i) {
+        ImGui::PushID(i);
+
+        const bool has_file = rom_loaded && slot_exists(i);
+
+        ImGui::AlignTextToFramePadding();
+        if (has_file) {
+          ImGui::Text("Slot %2d (F%d)", i + 1, i + 1);
+        } else {
+          ImGui::TextDisabled("Slot %2d (F%d)", i + 1, i + 1);
+        }
+
+        ImGui::SameLine(125.0f);
+
+        ImGui::BeginDisabled(!rom_loaded);
+        if (!rom_loaded) {
+          ImGui::PushStyleColor(
+            ImGuiCol_Button, ImVec4(0.18f, 0.18f, 0.20f, 0.50f)
+          );
+          ImGui::PushStyleColor(
+            ImGuiCol_Text, ImVec4(0.45f, 0.45f, 0.48f, 1.00f)
+          );
+        }
+        if (ImGui::SmallButton("Save")) {
+          save_to_slot(i);
+          ImGui::CloseCurrentPopup();
+        }
+        if (!rom_loaded) {
+          ImGui::PopStyleColor(2);
+        }
+        ImGui::EndDisabled();
+
+        ImGui::SameLine();
+
+        ImGui::BeginDisabled(!has_file);
+        if (!has_file) {
+          ImGui::PushStyleColor(
+            ImGuiCol_Button, ImVec4(0.16f, 0.16f, 0.18f, 0.45f)
+          );
+          ImGui::PushStyleColor(
+            ImGuiCol_Text, ImVec4(0.42f, 0.42f, 0.45f, 1.00f)
+          );
+        }
+        if (ImGui::SmallButton("Load")) {
+          load_from_slot(i);
+          ImGui::CloseCurrentPopup();
+        }
+        if (!has_file) {
+          ImGui::PopStyleColor(2);
+        }
+        ImGui::EndDisabled();
+
+        ImGui::PopID();
+      }
+
+      ImGui::EndMenu();
+    }
+
     if (ImGui::BeginMenu("View")) {
-      ImGui::MenuItem("Fullscreen", "F11", &fullscreen_);
+      if (ImGui::MenuItem("Fullscreen", "F11", &fullscreen_)) {
+        SDL_SetWindowFullscreen(window_, fullscreen_);
+      }
       ImGui::MenuItem("CRT Shader", nullptr, &crt_enabled_);
       ImGui::MenuItem("Smooth Filtering", nullptr, &smooth_filter_);
       ImGui::MenuItem("Integer Scaling", nullptr, &integer_scale_);

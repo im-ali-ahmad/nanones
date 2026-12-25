@@ -66,6 +66,7 @@ public:
   std::atomic<int64_t>    frame_period_ns_{0};
   int64_t                 next_deadline_ns_ = 0;
   int                     region_override_  = -1;
+  char                    sha_of_rom_[65]{};
 };
 
 #endif

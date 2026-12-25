@@ -1,13 +1,9 @@
-
 #include "application.hpp"
 
 #include <SDL3/SDL.h>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <ctime>
-#include <iomanip>
-#include <iostream>
 #include <sstream>
 #include <string>
 

@@ -164,8 +164,8 @@ assets/test-roms/apu_reset/len_ctrs_enabled.nes                     :: PASSED
 assets/test-roms/mmc5test/mmc5test.nes                              :: PASSED
 assets/test-roms/dma_tests/sprdma_and_dmc_dma_512.nes               :: PASSED
 assets/test-roms/dma_tests/sprdma_and_dmc_dma.nes                   :: PASSED
-assets/test-roms/cpu_interrupts/cpu_interrupts.nes                  :: FAILED
-assets/test-roms/cpu_interrupts/rom_singles/4_irq_and_dma.nes       :: FAILED
+assets/test-roms/cpu_interrupts/cpu_interrupts.nes                  :: PASSED
+assets/test-roms/cpu_interrupts/rom_singles/4_irq_and_dma.nes       :: PASSED
 assets/test-roms/exram/mmc5exram.nes                                :: FAILED
 assets/test-roms/chrbanking/0_127.nes                               :: UNKNOWN
 assets/test-roms/scanline/scanline.nes                              :: UNKNOWN

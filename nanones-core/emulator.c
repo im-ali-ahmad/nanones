@@ -248,22 +248,10 @@ void NesEmulator_load_game_data(
   } else if (error && !*error) {
     set_error(error, "Failed to load game data.");
   }
-
-  free(rom.data);
 }
 
 bool NesEmulator_is_jammed(NesEmulator *emu) {
   return validate_emulator_full(emu) && emu->memory->cpu->jammed;
-}
-
-void NesEmulator_force_region(NesEmulator *emu, NesRegion region) {
-  if (
-    validate_emulator(emu) &&
-    (region == NTSC || region == PAL || region == DENDY)
-  ) {
-    emu->forced_region_given = true;
-    emu->forced_region       = region;
-  }
 }
 
 void NesEmulator_dump(NesEmulator *emu) {
@@ -366,4 +354,14 @@ u16 NesEmulator_get_current_mapper(NesEmulator *emulator) {
   }
 
   return 0;
+}
+
+void NesEmulator_force_region(NesEmulator *emu, NesRegion region) {
+  if (
+    validate_emulator(emu) &&
+    (region == NTSC || region == PAL || region == DENDY)
+  ) {
+    emu->forced_region_given = true;
+    emu->forced_region       = region;
+  }
 }

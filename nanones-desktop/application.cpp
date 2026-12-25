@@ -12,13 +12,12 @@
 #include <imgui.h>
 #include <vector>
 
-static const SDL_Scancode keymap[2][8] = {
+static constexpr SDL_Scancode keymap[2][8] = {
   {SDL_SCANCODE_K,
    SDL_SCANCODE_J,    SDL_SCANCODE_U,
    SDL_SCANCODE_I,    SDL_SCANCODE_W,
    SDL_SCANCODE_S,    SDL_SCANCODE_A,
    SDL_SCANCODE_D    },
-
   {SDL_SCANCODE_KP_2,
    SDL_SCANCODE_KP_1, SDL_SCANCODE_KP_4,
    SDL_SCANCODE_KP_5, SDL_SCANCODE_UP,
@@ -26,19 +25,38 @@ static const SDL_Scancode keymap[2][8] = {
    SDL_SCANCODE_RIGHT}
 };
 
-static const NesButton buttons[8] = {
+static constexpr NesButton buttons[8] = {
   BTN_A, BTN_B, BTN_SELECT, BTN_START, BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT
 };
 
-static void
-rom_dialog_callback(void *userdata, const char *const *filelist, int) {
-  auto *app = static_cast<Application *>(userdata);
-  if (filelist && filelist[0]) {
-    app->load_rom(filelist[0]);
-  }
-}
+static constexpr SDL_Scancode SAVE_SHORTCUT[10] = {
+  SDL_SCANCODE_F1,
+  SDL_SCANCODE_F2,
+  SDL_SCANCODE_F3,
+  SDL_SCANCODE_F4,
+  SDL_SCANCODE_F5,
+  SDL_SCANCODE_F6,
+  SDL_SCANCODE_F7,
+  SDL_SCANCODE_F8,
+  SDL_SCANCODE_F9,
+  SDL_SCANCODE_F10
+};
 
-static std::string g_imgui_ini_path;
+static constexpr const char *slots[10] = {
+  "0.sav",
+  "1.sav",
+  "2.sav",
+  "3.sav",
+  "4.sav",
+  "5.sav",
+  "6.sav",
+  "7.sav",
+  "8.sav",
+  "9.sav"
+};
+
+static std::string           g_imgui_ini_path;
+static std::filesystem::path g_pref_dir;
 
 static const char *kDefaultImGuiIni = R"INI(
 [Window][WindowOverViewport_11111111]
@@ -89,6 +107,14 @@ DockSpace       ID=0x08BD597D Window=0x1BBC0F80 Pos=0,19 Size=1000,781 Split=Y S
   DockNode      ID=0x00000006 Parent=0x08BD597D SizeRef=1000,61 Selected=0x96319633
 )INI";
 
+static void
+rom_dialog_callback(void *userdata, const char *const *filelist, int) {
+  auto *app = static_cast<Application *>(userdata);
+  if (filelist && filelist[0]) {
+    app->load_rom(filelist[0]);
+  }
+}
+
 bool Application::initialize() {
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
     status_ = SDL_GetError();
@@ -135,18 +161,20 @@ bool Application::initialize() {
 
   char *pref_path = SDL_GetPrefPath("nanoNES", "nanoNES");
   if (pref_path) {
-    std::filesystem::path ini_file =
-      std::filesystem::path(pref_path) / "imgui.ini";
+    g_pref_dir = std::filesystem::path(pref_path);
     SDL_free(pref_path);
-    g_imgui_ini_path = ini_file.string();
-    io.IniFilename   = g_imgui_ini_path.c_str();
-    if (std::filesystem::exists(ini_file)) {
+    std::filesystem::path ini_file = g_pref_dir / "imgui.ini";
+    g_imgui_ini_path               = ini_file.string();
+    io.IniFilename                 = g_imgui_ini_path.c_str();
+    std::error_code ec;
+    if (std::filesystem::exists(ini_file, ec)) {
       ImGui::LoadIniSettingsFromDisk(g_imgui_ini_path.c_str());
     } else {
       ImGui::LoadIniSettingsFromMemory(kDefaultImGuiIni);
       ImGui::SaveIniSettingsToDisk(g_imgui_ini_path.c_str());
     }
   } else {
+    g_pref_dir.clear();
     io.IniFilename = nullptr;
     ImGui::LoadIniSettingsFromMemory(kDefaultImGuiIni);
   }
@@ -268,15 +296,11 @@ bool Application::load_rom(const char *path) {
     status_ = error;
     return false;
   }
-  rom_path_ = path;
-  status_   = "Loaded " + rom_path_;
-  if (runtime_.max_mode()) {
-    audio_.set_enabled(false);
-    runtime_.set_audio_enabled(false);
-  } else {
-    audio_.set_enabled(true);
-    runtime_.set_audio_enabled(true);
-  }
+  rom_path_           = path;
+  status_             = "Loaded " + rom_path_;
+  const bool audio_on = !runtime_.max_mode();
+  audio_.set_enabled(audio_on);
+  runtime_.set_audio_enabled(audio_on);
   update_title();
   return true;
 }
@@ -303,40 +327,70 @@ void Application::set_speed(float value) {
 void Application::process_event(const SDL_Event &event) {
   if (event.type == SDL_EVENT_QUIT) {
     running_ = false;
-  } else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-    if ((event.key.mod & SDL_KMOD_CTRL) && event.key.key == SDLK_O) {
-      open_rom_dialog();
-    } else if (
-      (event.key.mod & SDL_KMOD_CTRL) && (event.key.mod & SDL_KMOD_SHIFT) &&
-      event.key.key == SDLK_O
-    ) {
-      load_state_dialog();
-    } else if ((event.key.mod & SDL_KMOD_CTRL) && event.key.key == SDLK_S) {
-      save_state_dialog();
-    } else if (event.key.key == SDLK_SPACE) {
-      set_paused(!runtime_.paused());
-    } else if (event.key.key == SDLK_F11) {
-      fullscreen_ = !fullscreen_;
-      SDL_SetWindowFullscreen(window_, fullscreen_);
-    } else {
-      update_input(event);
-    }
-  } else if (event.type == SDL_EVENT_KEY_UP) {
-    update_input(event);
+    return;
   }
+
+  if (event.type == SDL_EVENT_KEY_UP) {
+    update_input(event);
+    return;
+  }
+
+  if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) {
+    return;
+  }
+
+  const bool ctrl  = (event.key.mod & SDL_KMOD_CTRL) != 0;
+  const bool shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
+
+  if (ctrl && event.key.key == SDLK_O) {
+    if (shift) {
+      load_state_dialog();
+    } else {
+      open_rom_dialog();
+    }
+    return;
+  }
+
+  if (ctrl && event.key.key == SDLK_S) {
+    save_state_dialog();
+    return;
+  }
+
+  if (event.key.key == SDLK_SPACE) {
+    set_paused(!runtime_.paused());
+    return;
+  }
+
+  if (event.key.key == SDLK_F11) {
+    fullscreen_ = !fullscreen_;
+    SDL_SetWindowFullscreen(window_, fullscreen_);
+    return;
+  }
+
+  const SDL_Scancode sc = event.key.scancode;
+  if (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F10) {
+    const int idx = static_cast<int>(sc - SDL_SCANCODE_F1);
+    if (ctrl) {
+      save_to_slot(idx);
+    } else {
+      load_from_slot(idx);
+    }
+    return;
+  }
+
+  update_input(event);
 }
 
 void Application::update_input(const SDL_Event &event) {
   if (!runtime_.loaded()) {
     return;
   }
-  const SDL_Scancode code = event.key.scancode;
+  const SDL_Scancode code    = event.key.scancode;
+  const bool         pressed = (event.type == SDL_EVENT_KEY_DOWN);
   for (int player = 0; player < 2; ++player) {
     for (int index = 0; index < 8; ++index) {
       if (keymap[player][index] == code) {
-        runtime_.set_button(
-          player == 1, buttons[index], event.type == SDL_EVENT_KEY_DOWN
-        );
+        runtime_.set_button(player == 1, buttons[index], pressed);
       }
     }
   }
@@ -350,7 +404,7 @@ void Application::update_audio() {
 }
 
 void Application::open_rom_dialog() {
-  const SDL_DialogFileFilter filters[] = {
+  static constexpr SDL_DialogFileFilter filters[] = {
     {"NES ROM",   "nes"},
     {"All files", "*"  }
   };
@@ -360,13 +414,14 @@ void Application::open_rom_dialog() {
 }
 
 void Application::save_state_dialog() {
-  if (!runtime_.loaded())
+  if (!runtime_.loaded()) {
     return;
+  }
 
   was_paused_before_dialog_ = runtime_.paused();
   runtime_.set_paused(true);
 
-  const SDL_DialogFileFilter filters[] = {
+  static constexpr SDL_DialogFileFilter filters[] = {
     {"nanoNES state", "sav"}
   };
   SDL_ShowSaveFileDialog(
@@ -387,13 +442,14 @@ void Application::save_state_dialog() {
 }
 
 void Application::load_state_dialog() {
-  if (!runtime_.loaded())
+  if (!runtime_.loaded()) {
     return;
+  }
 
   was_paused_before_dialog_ = runtime_.paused();
   runtime_.set_paused(true);
 
-  const SDL_DialogFileFilter filters[] = {
+  static constexpr SDL_DialogFileFilter filters[] = {
     {"nanoNES state", "sav"}
   };
   SDL_ShowOpenFileDialog(
@@ -416,8 +472,55 @@ void Application::load_state_dialog() {
 
 void Application::update_title() {
   std::string title = "nanoNES";
-  if (!rom_path_.empty())
+  if (!rom_path_.empty()) {
     title += " — " + rom_path_;
-  title += runtime_.max_mode() ? " [MAX]" : "";
+  }
+  if (runtime_.max_mode()) {
+    title += " [MAX]";
+  }
   SDL_SetWindowTitle(window_, title.c_str());
+}
+
+bool Application::slot_exists(int idx) const {
+  if (!runtime_.loaded() || g_pref_dir.empty() || idx < 0 || idx >= 10) {
+    return false;
+  }
+  std::error_code ec;
+  return std::filesystem::exists(
+    g_pref_dir / runtime_.sha_of_rom_ / slots[idx], ec
+  );
+}
+
+bool Application::save_to_slot(int idx) {
+  if (!runtime_.loaded() || g_pref_dir.empty() || idx < 0 || idx >= 10) {
+    return false;
+  }
+  const std::filesystem::path slot_dir  = g_pref_dir / runtime_.sha_of_rom_;
+  const std::filesystem::path slot_file = slot_dir / slots[idx];
+  std::error_code             ec;
+  std::filesystem::create_directories(slot_dir, ec);
+
+  if (runtime_.save_state(slot_file.string().c_str())) {
+    status_ = "Saved state to slot " + std::to_string(idx + 1);
+    return true;
+  }
+  status_ = "Failed to save slot " + std::to_string(idx + 1);
+  return false;
+}
+
+bool Application::load_from_slot(int idx) {
+  if (!slot_exists(idx)) {
+    status_ = "Slot " + std::to_string(idx + 1) + " is empty";
+    return false;
+  }
+  const std::filesystem::path slot_file =
+    g_pref_dir / runtime_.sha_of_rom_ / slots[idx];
+
+  if (runtime_.load_state(slot_file.string().c_str())) {
+    audio_.flush();
+    status_ = "Loaded state from slot " + std::to_string(idx + 1);
+    return true;
+  }
+  status_ = "Failed to load slot " + std::to_string(idx + 1);
+  return false;
 }

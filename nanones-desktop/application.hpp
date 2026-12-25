@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <string>
 
-#define NANONES_DESKTOP_VERSION "26.12.20-3"
+#define NANONES_DESKTOP_VERSION "26.12.25-1"
 
 class Application {
 public:
@@ -30,6 +30,10 @@ public:
   void load_state_dialog();
   void update_input(const SDL_Event &event);
   void update_title();
+
+  bool slot_exists(int idx) const;
+  bool save_to_slot(int idx);
+  bool load_from_slot(int idx);
 
   SDL_Window       *window_       = nullptr;
   SDL_GLContext     gl_context_   = nullptr;

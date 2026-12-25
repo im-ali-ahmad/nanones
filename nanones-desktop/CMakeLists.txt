@@ -5,6 +5,7 @@ option(FETCH_IMGUI "Fetch Dear ImGui automatically" ON)
 
 find_package(OpenGL REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 set(IMGUI_DIR "${PROJECT_SOURCE_DIR}/third_party/imgui")
 
@@ -130,6 +131,7 @@ target_link_libraries(nanones-bin PRIVATE
     nanones_imgui
     SDL3::SDL3
     OpenGL::GL
+    OpenSSL::Crypto
 )
 
 if(MSVC)

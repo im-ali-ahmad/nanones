@@ -128,7 +128,7 @@ static void finish_dmc_dma(GlobalMemory *m, u16 halt_addr) {
   dma_read_cycle(m, halt_addr);
   dma_read_cycle(m, halt_addr);
 
-  if (!(m->cpu->bus_cycles & 1)) {
+  if (m->cpu->bus_cycles & 1) {
     dma_read_cycle(m, halt_addr);
   }
 
@@ -156,7 +156,7 @@ static void finish_oam_dma(GlobalMemory *m, u16 halt_addr) {
 
   while (m->oamdma_index < 256 || m->apu->dmc.dma_pending ||
          dmc_state != DMC_DMA_IDLE) {
-    bool is_get = (m->cpu->bus_cycles & 1) != 0;
+    bool is_get = (m->cpu->bus_cycles & 1) == 0;
 
     if (dmc_state == DMC_DMA_READ && is_get) {
       dmc_state = DMC_DMA_IDLE;

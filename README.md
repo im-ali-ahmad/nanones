@@ -83,13 +83,15 @@ cmake --build build/desktop --parallel
 | K        | Numpad 2 | A      |
 | J        | Numpad 1 | B      |
 
-| SHORTCUT         | WORK              |
-| ---------------- | ----------------- |
-| CTRL + 0         | Open ROM          |
-| Space            | Pause/Resume      |
-| CTRL + S         | Save state        |
-| CTRL + SHIFT + O | Load state        |
-| F11              | Toggle fullscreen |
+| SHORTCUT         | WORK                      |
+| ---------------- | ------------------------- |
+| CTRL + 0         | Open ROM                  |
+| Space            | Pause/Resume              |
+| CTRL + S         | Save state                |
+| CTRL + SHIFT + O | Load state                |
+| F11              | Toggle fullscreen         |
+| F[1-10]          | Load state from slot 1-10 |
+| CTRL + F[1-10]   | Save state to slot 1-10   |
 
 Dear ImGui is fetched automatically through CMake FetchContent.
 
