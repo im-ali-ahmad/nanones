@@ -7,7 +7,7 @@ extern "C" {
 
 #include "core/types.h"
 
-#define NANONES_CORE_VERSION "26.12.25-2"
+#define NANONES_CORE_VERSION "26.12.25-3"
 
 typedef void OnFrameReady(framebuffer buffer);
 typedef void OnAudioReady(f64 sample);
@@ -35,7 +35,7 @@ typedef struct MainEmulator {
   f64           FRAME_RATE;
 
   NesRegion forced_region;
-  bool      forced_region_given : 1;
+  bool      forced_region_given;
 } NesEmulator;
 
 NesEmulator *NesEmulator_new(

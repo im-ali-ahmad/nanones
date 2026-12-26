@@ -23,9 +23,9 @@ typedef struct NesCartridge {
   u16 mapper_id;
   u8  submapper_id;
 
-  bool nes2 : 1;
-  bool battery : 1;
-  bool has_trainer : 1;
+  bool nes2 ;
+  bool battery ;
+  bool has_trainer ;
 } NesCartridge;
 
 NesCartridge *NesCartridge_build(Memory rom_data, const char **error);

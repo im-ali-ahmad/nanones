@@ -42,8 +42,8 @@ typedef struct GlobalMemory {
 
   u8 controllers[2][3];
 
-  bool oamdma_pending : 1;
-  bool oamdma_active : 1;
+  bool oamdma_pending ;
+  bool oamdma_active ;
 } GlobalMemory;
 
 GlobalMemory *GlobalMemory_new(

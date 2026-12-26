@@ -1,8 +1,9 @@
 #include "cartridge.h"
 
-#include "core/cartridge/mapper.hpp"
-#include "core/types.h"
+#include "../serializer.h"
+#include "mapper.hpp"
 
+#include <stdio.h>
 #include <string.h>
 
 #define HEADER_SIZE 16
@@ -397,149 +398,171 @@ void Cartridge_cpu_step(NesCartridge *c) {
   Mapper_cpu_step(c->mapper);
 }
 
-static void load_memory(u8 *d, size *index, Memory mem) {
-  load_64_bit(d, index, mem.qty);
-  for (size x = 0; x < mem.qty; x++) {
-    d[(*index)++] = mem.content[x];
+static u32 hash_bytes(u32 hash, const u8 *data, size qty) {
+  for (size x = 0; x < qty; x++) {
+    hash = (hash ^ data[x]) * 16777619u;
   }
+
+  return hash;
 }
 
-static void load_nes_memory(u8 *d, size *index, private_NesMemory mem) {
-  load_memory(d, index, mem.rom);
-  load_memory(d, index, mem.ram);
-  load_memory(d, index, mem.nvram);
+static u32 hash_qty(u32 hash, size qty) {
+  u8 encoded[8];
+
+  for (unsigned x = 0; x < 8; x++) {
+    encoded[x] = (u8)((u64)qty >> (8 * x));
+  }
+
+  return hash_bytes(hash, encoded, sizeof(encoded));
+}
+
+static u32 cartridge_fingerprint(const NesCartridge *cart) {
+  const Memory *fixed[] = {&cart->prg.rom, &cart->chr.rom, &cart->trainer};
+
+  const Memory *mutable_memory[] = {
+    &cart->prg.ram, &cart->prg.nvram, &cart->chr.ram, &cart->chr.nvram
+  };
+
+  u32 hash = 2166136261u;
+
+  for (size x = 0; x < 3; x++) {
+    hash = hash_qty(hash, fixed[x]->qty);
+    hash = hash_bytes(hash, fixed[x]->content, fixed[x]->qty);
+  }
+
+  for (size x = 0; x < 4; x++) {
+    hash = hash_qty(hash, mutable_memory[x]->qty);
+  }
+
+  return hash;
+}
+
+static void
+serialize_cartridge(Serial *s, NesCartridge *cart, u32 fingerprint) {
+  serial_expect_u16(s, cart->mapper_id);
+  serial_expect_u8(s, cart->submapper_id);
+  serial_expect_u8(s, (u8)cart->region);
+  serial_expect_u32(s, fingerprint);
+
+  u64 mirror = serial_uint(s, (u64)cart->mirror, 1);
+
+  serial_require(
+    s,
+    mirror == HORIZONTAL || mirror == VERTICAL || mirror == FOURSCREEN ||
+      mirror == SINGLE0 || mirror == SINGLE1
+  );
+
+  if (serial_commit(s)) {
+    cart->mirror = (NesMirroring)mirror;
+  }
+
+  serial_bytes(s, cart->prg.ram.content, cart->prg.ram.qty);
+  serial_bytes(s, cart->prg.nvram.content, cart->prg.nvram.qty);
+  serial_bytes(s, cart->chr.ram.content, cart->chr.ram.qty);
+  serial_bytes(s, cart->chr.nvram.content, cart->chr.nvram.qty);
 }
 
 void Cartridge_get_save_data(NesCartridge *cart, u8 **data, size *qty) {
-  size cart_size = (3 * 3 * 8) + 8 + cart->prg.rom.qty + cart->prg.ram.qty +
-                   cart->prg.nvram.qty + cart->chr.rom.qty + cart->chr.ram.qty +
-                   cart->chr.nvram.qty + cart->trainer.qty + 17;
-  u8   cart_data[cart_size];
-
-  size i = 0;
-  load_nes_memory(cart_data, &i, cart->prg);
-  load_nes_memory(cart_data, &i, cart->chr);
-  load_memory(cart_data, &i, cart->trainer);
-
-  i += 1;
-
-  load_32_bit(cart_data, &i, (u32)cart->mirror);
-  load_32_bit(cart_data, &i, (u32)cart->initial_mirror);
-  load_32_bit(cart_data, &i, (u32)cart->region);
-
-  load_16_bit(cart_data, &i, cart->mapper_id);
-  cart_data[i++] = cart->submapper_id;
-
-  cart_data[i++] = byte(
-    cart->nes2,
-    cart->battery,
-    cart->has_trainer,
-    false,
-    false,
-    false,
-    false,
-    false
-  );
-
-  u8  *mapper_data = NULL;
-  size mapper_size = 0;
-  Mapper_get_save_data(cart->mapper, &mapper_data, &mapper_size);
-
-  if (!mapper_data)
-    goto fail;
-
-  *qty  = cart_size + mapper_size;
-  *data = calloc(*qty, sizeof(u8));
-
-  if (!*data)
-    goto fail;
-
-  i = 0;
-
-  memcpy(*data + i, cart_data, cart_size);
-  i += cart_size;
-  memcpy(*data + i, mapper_data, mapper_size);
-
-  free(mapper_data);
-  return;
-
-fail:
-  *data = NULL;
-  free(mapper_data);
-  *qty = 0;
-}
-
-static bool unload_memory(u8 *d, size *index, size max_qty, Memory *mem) {
-  if (*index + 8 > max_qty)
-    return false;
-
-  size saved_qty = (size)unload_64_bit(d, index);
-  if (*index + saved_qty > max_qty)
-    return false;
-
-  if (saved_qty != mem->qty)
-    return false;
-
-  if (saved_qty > 0) {
-    if (!mem->content)
-      return false;
-    memcpy(mem->content, d + *index, saved_qty);
-    *index += saved_qty;
+  if (!data || !qty) {
+    return;
   }
 
-  return true;
-}
+  *data = NULL;
+  *qty  = 0;
 
-static bool
-unload_nes_memory(u8 *d, size *index, size max_qty, private_NesMemory *mem) {
-  return unload_memory(d, index, max_qty, &mem->rom) &&
-         unload_memory(d, index, max_qty, &mem->ram) &&
-         unload_memory(d, index, max_qty, &mem->nvram);
+  if (!cart || !cart->mapper) {
+    return;
+  }
+
+  u8  *mapper_data = NULL;
+  size mapper_qty  = 0;
+
+  Mapper_get_save_data(cart->mapper, &mapper_data, &mapper_qty);
+
+  if (!mapper_data) {
+    return;
+  }
+
+  u32 fingerprint = cartridge_fingerprint(cart);
+
+  Serial counter = serial_counter();
+  serialize_cartridge(&counter, cart, fingerprint);
+
+  if (!counter.ok || mapper_qty > SIZE_MAX - counter.pos) {
+    free(mapper_data);
+    return;
+  }
+
+  size total  = counter.pos + mapper_qty;
+  u8  *buffer = malloc(total);
+
+  if (buffer) {
+    Serial writer = serial_writer(buffer, total);
+
+    serialize_cartridge(&writer, cart, fingerprint);
+    serial_bytes(&writer, mapper_data, mapper_qty);
+
+    if (serial_finish(&writer)) {
+      *data = buffer;
+      *qty  = total;
+    } else {
+      free(buffer);
+    }
+  }
+
+  free(mapper_data);
 }
 
 bool Cartridge_load_save_data(NesCartridge *cart, u8 *data, size qty) {
-  if (!cart || !data)
+  if (!cart || !cart->mapper || !data) {
     return false;
+  }
 
-  size cart_size = (3 * 3 * 8) + 8 + cart->prg.rom.qty + cart->prg.ram.qty +
-                   cart->prg.nvram.qty + cart->chr.rom.qty + cart->chr.ram.qty +
-                   cart->chr.nvram.qty + cart->trainer.qty + 17;
+  u8  *backup     = NULL;
+  size mapper_qty = 0;
 
-  if (qty < cart_size)
+  Mapper_get_save_data(cart->mapper, &backup, &mapper_qty);
+
+  if (!backup) {
     return false;
+  }
 
-  size meta_offset = cart_size - 17;
-  size peek        = meta_offset + 1 + 12;
-  u16  mapper_id   = unload_16_bit(data, &peek);
-  u8   submapper   = data[peek++];
+  bool loaded      = false;
+  u32  fingerprint = cartridge_fingerprint(cart);
 
-  if (mapper_id != cart->mapper_id || submapper != cart->submapper_id)
+  Serial counter = serial_counter();
+  serialize_cartridge(&counter, cart, fingerprint);
+
+  if (!counter.ok || mapper_qty > SIZE_MAX - counter.pos) {
+    free(backup);
     return false;
+  }
 
-  if (!Mapper_load_save_data(cart->mapper, data + cart_size, qty - cart_size))
-    return false;
+  size fixed = counter.pos;
+  size total = fixed + mapper_qty;
 
-  size i = 0;
-  if (!unload_nes_memory(data, &i, qty, &cart->prg))
-    return false;
-  if (!unload_nes_memory(data, &i, qty, &cart->chr))
-    return false;
-  if (!unload_memory(data, &i, qty, &cart->trainer))
-    return false;
+  if (qty == total) {
+    Serial check = serial_reader(SERIAL_CHECK, data, fixed);
 
-  i += 1;
+    serialize_cartridge(&check, cart, fingerprint);
 
-  cart->mirror         = (NesMirroring)unload_32_bit(data, &i);
-  cart->initial_mirror = (NesMirroring)unload_32_bit(data, &i);
-  cart->region         = (NesRegion)unload_32_bit(data, &i);
+    if (serial_finish(&check)) {
+      NesMirroring previous = cart->mirror;
 
-  cart->mapper_id    = unload_16_bit(data, &i);
-  cart->submapper_id = data[i++];
+      if (Mapper_load_save_data(cart->mapper, data + fixed, mapper_qty)) {
+        Serial loader = serial_reader(SERIAL_LOAD, data, fixed);
 
-  u8 flags          = data[i++];
-  cart->nes2        = get_bit(flags, 0x80);
-  cart->battery     = get_bit(flags, 0x40);
-  cart->has_trainer = get_bit(flags, 0x20);
+        serialize_cartridge(&loader, cart, fingerprint);
+        loaded = serial_finish(&loader);
 
-  return true;
+        if (!loaded) {
+          Mapper_load_save_data(cart->mapper, backup, mapper_qty);
+          cart->mirror = previous;
+        }
+      }
+    }
+  }
+
+  free(backup);
+  return loaded;
 }

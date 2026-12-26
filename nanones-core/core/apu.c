@@ -1,6 +1,7 @@
 #include "apu.h"
 
 #include "core/types.h"
+#include "serializer.h"
 
 static const u8 LENGTH_TABLE[32] = {
   10, 254, 20, 2,  40, 4,  80, 6,  160, 8,  60, 10, 14, 12, 26, 14,
@@ -919,70 +920,164 @@ static void clock_output_filter(NesAPU *apu) {
   apu->audio_output = apu->low_pass_output;
 }
 
-static void load_struct(u8 *d, size *index, void *src, size len) {
-  u8 dest[len];
-  memcpy(dest, src, len);
-
-  for (size x = 0; x < len; x++) {
-    d[(*index)++] = dest[x];
-  }
+static void serialize_envelope(Serial *s, private_NesAPU_Envelope *e) {
+  serial_u8(s, &e->volume);
+  serial_u8(s, &e->divider);
+  serial_u8(s, &e->decay);
 }
 
-static void unload_struct(const u8 *d, size *index, void *dst, size len) {
-  memcpy(dst, d + *index, len);
-  *index += len;
+static void serialize_length(Serial *s, private_NesAPU_LengthCounter *c) {
+  serial_u8(s, &c->value);
+  serial_u8(s, &c->reload_value);
+  serial_u8(s, &c->previous_value);
 }
 
-void NesAPU_snapshot(NesAPU *a, u8 *d, size *index) {
-  *index += 104;
-  load_struct(d, index, &a->pulse1, sizeof(a->pulse1));
-  load_struct(d, index, &a->pulse2, sizeof(a->pulse2));
-  load_struct(d, index, &a->triangle, sizeof(a->triangle));
-  load_struct(d, index, &a->noise, sizeof(a->noise));
-  load_struct(d, index, &a->dmc, sizeof(a->dmc));
-  *index += 2;
-  load_struct(d, index, &a->frame_counter, sizeof(a->frame_counter));
-  load_struct(d, index, &a->mixer, sizeof(a->mixer));
-  *index += 7;
+static void serialize_pulse(Serial *s, private_NesAPU_Pulse *p) {
+  serial_u8(s, &p->duty);
+  serial_u16(s, &p->timer_period);
+  serial_u16(s, &p->timer_counter);
+  serial_u8(s, &p->sequence);
 
-  load_f64(d, index, a->high_pass_input);
-  load_f64(d, index, a->high_pass_output);
-  load_f64(d, index, a->low_pass_output);
-  load_f64(d, index, a->audio_output);
+  serialize_envelope(s, &p->envelope);
 
-  load_32_bit(d, index, (u32)a->region);
-  d[(*index)++] = a->last_4017;
+  serial_u8(s, &p->sweep.period);
+  serial_u8(s, &p->sweep.shift);
+  serial_u8(s, &p->sweep.divider);
 
-  d[(*index)++] = byte(
-    a->even_cycle, a->apu_enabled, false, false, false, false, false, false
+  serialize_length(s, &p->length);
+
+  serial_bool(s, &p->enabled);
+  serial_bool(s, &p->envelope.start);
+  serial_bool(s, &p->envelope.loop);
+  serial_bool(s, &p->envelope.constant_volume);
+  serial_bool(s, &p->sweep.enabled);
+  serial_bool(s, &p->sweep.negate);
+  serial_bool(s, &p->sweep.reload);
+  serial_bool(s, &p->length.halt);
+  serial_bool(s, &p->length.new_halt);
+  serial_bool(s, &p->length.reload_pending);
+}
+
+static void serialize_triangle(Serial *s, private_NesAPU_Triangle *t) {
+  serial_u8(s, &t->linear_reload_value);
+  serial_u8(s, &t->linear_counter);
+  serial_u16(s, &t->timer_period);
+  serial_u16(s, &t->timer_counter);
+  serial_u8(s, &t->sequence);
+
+  serialize_length(s, &t->length);
+
+  serial_bool(s, &t->enabled);
+  serial_bool(s, &t->control);
+  serial_bool(s, &t->reload_flag);
+  serial_bool(s, &t->length.halt);
+  serial_bool(s, &t->length.new_halt);
+  serial_bool(s, &t->length.reload_pending);
+}
+
+static void serialize_noise(Serial *s, private_NesAPU_Noise *n) {
+  serial_u16(s, &n->timer_period);
+  serial_u16(s, &n->timer_counter);
+  serial_u16(s, &n->shift_register);
+
+  serialize_envelope(s, &n->envelope);
+  serialize_length(s, &n->length);
+
+  serial_bool(s, &n->enabled);
+  serial_bool(s, &n->mode);
+  serial_bool(s, &n->envelope.start);
+  serial_bool(s, &n->envelope.loop);
+  serial_bool(s, &n->envelope.constant_volume);
+  serial_bool(s, &n->length.halt);
+  serial_bool(s, &n->length.new_halt);
+  serial_bool(s, &n->length.reload_pending);
+}
+
+static void serialize_dmc(Serial *s, private_NesAPU_DMC *d) {
+  serial_u8_max(s, &d->rate_index, 15);
+  serial_u16(s, &d->timer_period);
+  serial_u16(s, &d->timer_counter);
+  serial_u8_max(s, &d->output_level, 127);
+
+  serial_u16(s, &d->sample_address);
+  serial_u16(s, &d->sample_length);
+  serial_u16(s, &d->current_address);
+  serial_u16(s, &d->bytes_remaining);
+
+  serial_u8(s, &d->dma_delay);
+  serial_u16(s, &d->dma_addr);
+  serial_u8(s, &d->dma_val);
+  serial_u8(s, &d->sample_buffer);
+  serial_u8(s, &d->shift_register);
+  serial_u8_max(s, &d->bits_remaining, 8);
+
+  serial_bool(s, &d->enabled);
+  serial_bool(s, &d->irq_enabled);
+  serial_bool(s, &d->loop);
+  serial_bool(s, &d->dma_pending);
+  serial_bool(s, &d->dma_active);
+  serial_bool(s, &d->dma_ready);
+  serial_bool(s, &d->sample_buffer_empty);
+  serial_bool(s, &d->silence);
+  serial_bool(s, &d->irq_pending);
+}
+
+static void serialize_frame_counter(Serial *s, private_NesAPU_FrameCounter *f) {
+  u8 mode = (u8)f->mode;
+
+  serial_u8(s, &mode);
+
+  serial_require(
+    s, mode == NES_APU_FRAME_4_STEP || mode == NES_APU_FRAME_5_STEP
   );
-  *index += 2;
+
+  if (serial_commit(s)) {
+    f->mode = (mode == NES_APU_FRAME_5_STEP) ? NES_APU_FRAME_5_STEP
+                                             : NES_APU_FRAME_4_STEP;
+  }
+
+  serial_u8(s, &f->reset_delay);
+  serial_u32(s, &f->cycle);
+
+  serial_bool(s, &f->irq_inhibit);
+  serial_bool(s, &f->irq_pending);
+  serial_bool(s, &f->reset_pending);
 }
 
-void NesAPU_restore(NesAPU *a, u8 *d, size *index) {
-  *index += 104;
-  unload_struct(d, index, &a->pulse1, sizeof(a->pulse1));
-  unload_struct(d, index, &a->pulse2, sizeof(a->pulse2));
-  unload_struct(d, index, &a->triangle, sizeof(a->triangle));
-  unload_struct(d, index, &a->noise, sizeof(a->noise));
-  unload_struct(d, index, &a->dmc, sizeof(a->dmc));
-  *index += 2;
-  unload_struct(d, index, &a->frame_counter, sizeof(a->frame_counter));
-  unload_struct(d, index, &a->mixer, sizeof(a->mixer));
-  *index += 7;
+static void serialize_mixer(Serial *s, private_NesAPU_Mixer *m) {
+  serial_u8(s, &m->p1);
+  serial_u8(s, &m->p2);
+  serial_u8(s, &m->t);
+  serial_u8(s, &m->n);
+  serial_u8(s, &m->d);
+}
 
-  a->high_pass_input  = unload_f64((u8 *)d, index);
-  a->high_pass_output = unload_f64((u8 *)d, index);
-  a->low_pass_output  = unload_f64((u8 *)d, index);
-  a->audio_output     = unload_f64((u8 *)d, index);
+void NesAPU_serialize(NesAPU *a, Serial *s) {
+  if (!a || !s) {
+    if (s) {
+      s->ok = false;
+    }
+    return;
+  }
 
-  a->region    = (NesRegion)unload_32_bit((u8 *)d, index);
-  a->last_4017 = d[(*index)++];
+  serialize_pulse(s, &a->pulse1);
+  serialize_pulse(s, &a->pulse2);
+  serialize_triangle(s, &a->triangle);
+  serialize_noise(s, &a->noise);
+  serialize_dmc(s, &a->dmc);
+  serialize_frame_counter(s, &a->frame_counter);
+  serialize_mixer(s, &a->mixer);
 
-  u8 flags       = d[(*index)++];
-  a->even_cycle  = get_bit(flags, 0x80);
-  a->apu_enabled = get_bit(flags, 0x40);
-  *index += 2;
+  serial_u8(s, &a->last_4017);
 
-  configure_region(a, a->region);
+  serial_f64(s, &a->high_pass_input);
+  serial_f64(s, &a->high_pass_output);
+  serial_f64(s, &a->low_pass_output);
+
+  serial_bool(s, &a->even_cycle);
+  serial_bool(s, &a->apu_enabled);
+
+  if (serial_commit(s)) {
+    a->audio_output = a->low_pass_output;
+  }
 }

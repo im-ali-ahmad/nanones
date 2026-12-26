@@ -1,6 +1,7 @@
 #ifndef NROM_CPP
 #define NROM_CPP
 
+#include "../../serializer.h"
 #include "base_mapper.hpp"
 
 class NROM : public Mapper {
@@ -60,27 +61,72 @@ public:
   void cpu_step() override {}
 
   void get_save_data(u8 **data, size *qty) override {
-    *qty   = 8;
-    size i = 0;
-    *data  = (u8 *)calloc(8, sizeof(u8));
+    if (!data || !qty) {
+      return;
+    }
 
-    if (!*data)
-      goto fail;
-    load_64_bit(*data, &i, prg_mask);
-    return;
-
-  fail:
-    *data = NULL;
+    *data = nullptr;
     *qty  = 0;
+
+    Serial counter = serial_counter();
+    serialize(counter);
+
+    if (!counter.ok) {
+      return;
+    }
+
+    u8 *buffer = static_cast<u8 *>(malloc(counter.pos));
+
+    if (!buffer) {
+      return;
+    }
+
+    Serial writer = serial_writer(buffer, counter.pos);
+    serialize(writer);
+
+    if (!serial_finish(&writer)) {
+      free(buffer);
+      return;
+    }
+
+    *data = buffer;
+    *qty  = writer.pos;
   }
 
   bool load_save_data(u8 *data, size qty) override {
-    if (!data || qty < 8)
+    if (!data) {
       return false;
+    }
 
-    size i   = 0;
-    prg_mask = (size)unload_64_bit(data, &i);
+    Serial check = serial_reader(SERIAL_CHECK, data, qty);
+    serialize(check);
+
+    if (!serial_finish(&check)) {
+      return false;
+    }
+
+    Serial loader = serial_reader(SERIAL_LOAD, data, qty);
+    serialize(loader);
+
+    if (!serial_finish(&loader)) {
+      return false;
+    }
+
     return true;
+  }
+
+private:
+  void serialize(Serial &s) {
+    u64 mask = serial_uint(&s, static_cast<u64>(prg_mask), 8);
+
+    serial_require(
+      &s,
+      cart->prg.rom.qty != 0 && mask == static_cast<u64>(cart->prg.rom.qty - 1)
+    );
+
+    if (serial_commit(&s)) {
+      prg_mask = static_cast<size_t>(mask);
+    }
   }
 };
 

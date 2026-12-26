@@ -86,24 +86,24 @@ typedef struct NesPPU {
 
   u8 last_2007_read_val;
 
-  bool eval_copying : 1;
-  bool eval_overflow_mode : 1;
-  bool eval_done : 1;
-  bool eval_sprite_zero : 1;
-  bool sprite_zero_next : 1;
-  bool suppress_vblank : 1;
+  bool eval_copying ;
+  bool eval_overflow_mode ;
+  bool eval_done ;
+  bool eval_sprite_zero ;
+  bool sprite_zero_next ;
+  bool suppress_vblank ;
 
-  bool vblank : 1;
-  bool sprite_zero_hit : 1;
-  bool sprite_overflow : 1;
-  bool odd_frame : 1;
-  bool rendering_enabled : 1;
-  bool nmi_output : 1;
-  bool nmi_occurred : 1;
-  bool frame_ready : 1;
+  bool vblank ;
+  bool sprite_zero_hit ;
+  bool sprite_overflow ;
+  bool odd_frame ;
+  bool rendering_enabled ;
+  bool nmi_output ;
+  bool nmi_occurred ;
+  bool frame_ready ;
 
-  bool odd_skip_pipe1 : 1;
-  bool odd_skip_pipe2 : 1;
+  bool odd_skip_pipe1 ;
+  bool odd_skip_pipe2 ;
 } NesPPU;
 
 NesPPU *NesPPU_new(GlobalMemory *memory, ReadMemory read, WriteMemory write);

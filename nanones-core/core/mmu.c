@@ -1,6 +1,9 @@
 #include "mmu.h"
 
 #include "core/apu.h"
+#include "serializer.h"
+
+void NesAPU_serialize(NesAPU *apu, Serial *s);
 
 static const u8 powerup_palette[32] = {
   0x09, 0x01, 0x00, 0x01, 0x00, 0x02, 0x02, 0x0D, 0x08, 0x10, 0x08,
@@ -515,509 +518,245 @@ void GlobalMemory_run(GlobalMemory *mem) {
   }
 }
 
+#define SAVE_VERSION 1
+
+static void serialize_header(Serial *s) {
+  static const u8 magic[8] = {'n', 'a', 'n', 'o', 'N', 'E', 'S', 0x1A};
+
+  for (size i = 0; i < sizeof(magic); i++) {
+    serial_expect_u8(s, magic[i]);
+  }
+
+  serial_expect_u8(s, SAVE_VERSION);
+}
+
+static void serialize_mmu(Serial *s, GlobalMemory *m) {
+  serial_bytes(s, m->cpu_ram, sizeof(m->cpu_ram));
+  serial_bytes(s, m->ppu_ram, sizeof(m->ppu_ram));
+  serial_bytes(s, m->ppu_pal, sizeof(m->ppu_pal));
+  serial_bytes(s, m->controllers, sizeof(m->controllers));
+
+  serial_u64(s, &m->last_joy_read_step[0]);
+  serial_u64(s, &m->last_joy_read_step[1]);
+
+  serial_f64(s, &m->audio_accum);
+  serial_f64(s, &m->audio_previous_sample);
+
+  serial_u16(s, &m->oamdma_addr);
+  serial_u16_max(s, &m->oamdma_index, 256);
+  serial_u8(s, &m->oamdma_latch);
+  serial_u8_max(s, &m->ppu_bursts, 4);
+
+  serial_bool(s, &m->oamdma_pending);
+  serial_bool(s, &m->oamdma_active);
+}
+
+static void serialize_cpu(Serial *s, NesCPU *c) {
+  serial_u64(s, &c->steps);
+  serial_u64(s, &c->bus_cycles);
+
+  serial_u16(s, &c->pc);
+  serial_u8(s, &c->sp);
+  serial_u8(s, &c->a);
+  serial_u8(s, &c->x);
+  serial_u8(s, &c->y);
+  serial_u8(s, &c->p);
+  serial_u8(s, &c->last_bus);
+
+  serial_bool(s, &c->jammed);
+  serial_bool(s, &c->halted);
+  serial_bool(s, &c->nmi_line);
+  serial_bool(s, &c->nmi_previous);
+  serial_bool(s, &c->nmi_edge_detected);
+  serial_bool(s, &c->nmi_edge_deferred);
+  serial_bool(s, &c->nmi_pending);
+  serial_bool(s, &c->irq_line_sampled);
+  serial_bool(s, &c->irq_detector_pending);
+  serial_bool(s, &c->irq_sampled);
+  serial_bool(s, &c->irq_line);
+  serial_bool(s, &c->interrupt_pending);
+  serial_bool(s, &c->reset_pending);
+}
+
+static void serialize_ppu(Serial *s, NesPPU *p) {
+  serial_bytes(s, p->primary_oam, sizeof(p->primary_oam));
+  serial_bytes(s, p->secondary_oam, sizeof(p->secondary_oam));
+
+  serial_u64(s, &p->steps);
+  serial_u64(s, &p->last_2007_read_step);
+  serial_u64(s, &p->first_2007_bus_step);
+
+  serial_bytes(s, p->frame, sizeof(p->frame));
+
+  serial_u16_max(s, &p->dot, 340);
+  serial_u16(s, &p->scanline);
+  serial_u16(s, &p->address_bus);
+
+  serial_u8(s, &p->last_bus);
+  serial_u8(s, &p->last_bus_ppu);
+  serial_u8(s, &p->control);
+  serial_u8(s, &p->mask);
+  serial_u8(s, &p->status);
+  serial_u8(s, &p->oam_addr);
+  serial_u8(s, &p->oam_data);
+  serial_u8(s, &p->fine_x);
+  serial_u8(s, &p->write_toggle);
+  serial_u8(s, &p->read_buffer);
+
+  serial_u16(s, &p->v);
+  serial_u16(s, &p->t);
+  serial_u16(s, &p->bg_pattern_shift_low);
+  serial_u16(s, &p->bg_pattern_shift_high);
+  serial_u16(s, &p->bg_attribute_shift_low);
+  serial_u16(s, &p->bg_attribute_shift_high);
+
+  serial_u8(s, &p->next_tile_id);
+  serial_u8(s, &p->next_tile_attribute);
+  serial_u8(s, &p->next_tile_pattern_low);
+  serial_u8(s, &p->next_tile_pattern_high);
+  serial_u8_max(s, &p->sprite_count, 8);
+
+  serial_bytes(s, p->sprite_indices, sizeof(p->sprite_indices));
+  serial_bytes(s, p->next_sprite_indices, sizeof(p->next_sprite_indices));
+  serial_bytes(s, p->sprite_pattern_low, sizeof(p->sprite_pattern_low));
+  serial_bytes(s, p->sprite_pattern_high, sizeof(p->sprite_pattern_high));
+  serial_bytes(s, p->sprite_x_counter, sizeof(p->sprite_x_counter));
+  serial_bytes(s, p->sprite_attributes, sizeof(p->sprite_attributes));
+
+  serial_u8(s, &p->eval_n);
+  serial_u8(s, &p->eval_m);
+  serial_u8(s, &p->eval_latch);
+  serial_u8(s, &p->eval_sec_addr);
+  serial_u8(s, &p->eval_sprite_count);
+  serial_u8(s, &p->oam_bus);
+  serial_u8(s, &p->oam_bus_decay);
+
+  serial_u8(s, &p->sprite_fetch_y);
+  serial_u8(s, &p->sprite_fetch_tile);
+  serial_u8(s, &p->sprite_fetch_attributes);
+  serial_u8(s, &p->sprite_fetch_x);
+  serial_u8(s, &p->sprite_fetch_low);
+  serial_u8(s, &p->sprite_fetch_high);
+  serial_u16(s, &p->sprite_fetch_address);
+
+  serial_u8(s, &p->bg_pixel);
+  serial_u8(s, &p->bg_palette);
+  serial_u8(s, &p->sprite_pixel);
+  serial_u8(s, &p->sprite_palette);
+  serial_u8(s, &p->sprite_priority);
+  serial_u8(s, &p->nmi_delay);
+
+  for (size i = 0; i < 8; i++) {
+    serial_u32(s, &p->io_bus_decay[i]);
+  }
+
+  serial_u8(s, &p->last_2007_read_val);
+
+  serial_bool(s, &p->eval_copying);
+  serial_bool(s, &p->eval_overflow_mode);
+  serial_bool(s, &p->eval_done);
+  serial_bool(s, &p->eval_sprite_zero);
+  serial_bool(s, &p->sprite_zero_next);
+  serial_bool(s, &p->suppress_vblank);
+  serial_bool(s, &p->vblank);
+  serial_bool(s, &p->sprite_zero_hit);
+  serial_bool(s, &p->sprite_overflow);
+  serial_bool(s, &p->odd_frame);
+  serial_bool(s, &p->rendering_enabled);
+  serial_bool(s, &p->nmi_output);
+  serial_bool(s, &p->nmi_occurred);
+  serial_bool(s, &p->frame_ready);
+  serial_bool(s, &p->odd_skip_pipe1);
+  serial_bool(s, &p->odd_skip_pipe2);
+}
+
+static void serialize_machine(Serial *s, GlobalMemory *m) {
+  serialize_header(s);
+  serialize_mmu(s, m);
+  serialize_cpu(s, m->cpu);
+  serialize_ppu(s, m->ppu);
+  NesAPU_serialize(m->apu, s);
+}
+
 void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
-  size base_size =
-    8 + sizeof(NesCPU) + sizeof(NesPPU) + sizeof(NesAPU) + sizeof(GlobalMemory);
-  u8 base_data[base_size];
-
-  base_data[0] = 'n';
-  base_data[1] = 'a';
-  base_data[2] = 'n';
-  base_data[3] = 'o';
-  base_data[4] = 'N';
-  base_data[5] = 'E';
-  base_data[6] = 'S';
-  base_data[7] = 0x1A;
-  size i       = 8;
-
-  {
-    i += 56;
-
-    for (u16 x = 0; x < 0x800; x++) {
-      base_data[i++] = mem->cpu_ram[x];
-    }
-
-    for (u16 x = 0; x < 0x1000; x++) {
-      base_data[i++] = mem->ppu_ram[x];
-    }
-
-    for (u8 x = 0; x < 0x20; x++) {
-      base_data[i++] = mem->ppu_pal[x];
-    }
-
-    base_data[i++] = mem->last_joy_read_step[0];
-    base_data[i++] = mem->last_joy_read_step[1];
-
-    load_f64(base_data, &i, mem->audio_accum);
-    load_f64(base_data, &i, mem->audio_previous_sample);
-    load_f64(base_data, &i, mem->steps_per_sample);
-
-    load_16_bit(base_data, &i, mem->oamdma_addr);
-    load_16_bit(base_data, &i, mem->oamdma_index);
-
-    load_32_bit(base_data, &i, mem->audio_rate);
-    base_data[i++] = mem->oamdma_latch;
-    base_data[i++] = mem->ppu_bursts;
-
-    for (u8 x = 0; x < 2; x++) {
-      for (u8 y = 0; y < 3; y++) {
-        base_data[i++] = mem->controllers[x][y];
-      }
-    }
-
-    base_data[i++] = byte(
-      mem->oamdma_pending,
-      mem->oamdma_active,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false
-    );
-
-    i += 7;
+  if (!data || !qty) {
+    return;
   }
 
-  {
-    load_64_bit(base_data, &i, mem->cpu->steps);
-    load_64_bit(base_data, &i, mem->cpu->bus_cycles);
+  *data = NULL;
+  *qty  = 0;
 
-    i += 32;
-
-    load_16_bit(base_data, &i, mem->cpu->pc);
-
-    base_data[i++] = mem->cpu->sp;
-    base_data[i++] = mem->cpu->a;
-    base_data[i++] = mem->cpu->x;
-    base_data[i++] = mem->cpu->y;
-    base_data[i++] = mem->cpu->p;
-
-    base_data[i++] = 0;
-    base_data[i++] = byte(
-      mem->cpu->jammed,
-      mem->cpu->halted,
-      mem->cpu->nmi_line,
-      mem->cpu->nmi_previous,
-      mem->cpu->nmi_edge_detected,
-      mem->cpu->nmi_edge_deferred,
-      mem->cpu->nmi_pending,
-      mem->cpu->irq_line_sampled
-    );
-
-    base_data[i++] = byte(
-      mem->cpu->irq_detector_pending,
-      mem->cpu->irq_sampled,
-      mem->cpu->irq_line,
-      mem->cpu->interrupt_pending,
-      mem->cpu->reset_pending,
-      false,
-      false,
-      false
-    );
-
-    i += 6;
+  if (!validate_memory(mem) || !mem->cartridge) {
+    return;
   }
-
-  {
-    for (size x = 0; x < 256; x++) {
-      base_data[i++] = mem->ppu->primary_oam[x];
-    }
-
-    for (size x = 0; x < 32; x++) {
-      base_data[i++] = mem->ppu->secondary_oam[x];
-    }
-
-    load_64_bit(base_data, &i, mem->ppu->steps);
-    load_64_bit(base_data, &i, mem->ppu->last_2007_read_step);
-    load_64_bit(base_data, &i, mem->ppu->first_2007_bus_step);
-
-    i += 24;
-
-    for (size x = 0; x < 61440; x++) {
-      base_data[i++] = mem->ppu->frame[x];
-    }
-
-    load_16_bit(base_data, &i, mem->ppu->dot);
-    load_16_bit(base_data, &i, mem->ppu->scanline);
-    load_16_bit(base_data, &i, mem->ppu->address_bus);
-
-    base_data[i++] = mem->ppu->last_bus;
-    base_data[i++] = mem->ppu->last_bus_ppu;
-
-    base_data[i++] = mem->ppu->control;
-    base_data[i++] = mem->ppu->mask;
-    base_data[i++] = mem->ppu->status;
-    base_data[i++] = mem->ppu->oam_addr;
-    base_data[i++] = mem->ppu->oam_data;
-
-    base_data[i++] = mem->ppu->fine_x;
-    base_data[i++] = mem->ppu->write_toggle;
-
-    base_data[i++] = mem->ppu->read_buffer;
-
-    load_16_bit(base_data, &i, mem->ppu->v);
-    load_16_bit(base_data, &i, mem->ppu->t);
-
-    load_16_bit(base_data, &i, mem->ppu->bg_pattern_shift_low);
-    load_16_bit(base_data, &i, mem->ppu->bg_pattern_shift_high);
-    load_16_bit(base_data, &i, mem->ppu->bg_attribute_shift_low);
-    load_16_bit(base_data, &i, mem->ppu->bg_attribute_shift_high);
-
-    base_data[i++] = mem->ppu->next_tile_id;
-    base_data[i++] = mem->ppu->next_tile_attribute;
-    base_data[i++] = mem->ppu->next_tile_pattern_low;
-    base_data[i++] = mem->ppu->next_tile_pattern_high;
-
-    base_data[i++] = mem->ppu->sprite_count;
-
-    for (size x = 0; x < 8; x++) {
-      base_data[i++] = mem->ppu->sprite_indices[x];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      base_data[i++] = mem->ppu->next_sprite_indices[x];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      base_data[i++] = mem->ppu->sprite_pattern_low[x];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      base_data[i++] = mem->ppu->sprite_pattern_high[x];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      base_data[i++] = mem->ppu->sprite_x_counter[x];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      base_data[i++] = mem->ppu->sprite_attributes[x];
-    }
-
-    base_data[i++] = mem->ppu->eval_n;
-    base_data[i++] = mem->ppu->eval_m;
-    base_data[i++] = mem->ppu->eval_latch;
-    base_data[i++] = mem->ppu->eval_sec_addr;
-    base_data[i++] = mem->ppu->eval_sprite_count;
-
-    base_data[i++] = mem->ppu->oam_bus;
-    base_data[i++] = mem->ppu->oam_bus_decay;
-
-    base_data[i++] = mem->ppu->sprite_fetch_y;
-    base_data[i++] = mem->ppu->sprite_fetch_tile;
-    base_data[i++] = mem->ppu->sprite_fetch_attributes;
-    base_data[i++] = mem->ppu->sprite_fetch_x;
-    base_data[i++] = mem->ppu->sprite_fetch_low;
-    base_data[i++] = mem->ppu->sprite_fetch_high;
-
-    load_16_bit(base_data, &i, mem->ppu->sprite_fetch_address);
-
-    base_data[i++] = mem->ppu->bg_pixel;
-    base_data[i++] = mem->ppu->bg_palette;
-
-    base_data[i++] = mem->ppu->sprite_pixel;
-    base_data[i++] = mem->ppu->sprite_palette;
-    base_data[i++] = mem->ppu->sprite_priority;
-
-    base_data[i++] = mem->ppu->nmi_delay;
-
-    for (size x = 0; x < 8; x++) {
-      load_32_bit(base_data, &i, mem->ppu->io_bus_decay[x]);
-    }
-
-    base_data[i++] = mem->ppu->last_2007_read_val;
-
-    base_data[i++] = byte(
-      mem->ppu->eval_copying,
-      mem->ppu->eval_overflow_mode,
-      mem->ppu->eval_done,
-      mem->ppu->eval_sprite_zero,
-      mem->ppu->sprite_zero_next,
-      mem->ppu->suppress_vblank,
-      mem->ppu->vblank,
-      mem->ppu->sprite_zero_hit
-    );
-
-    base_data[i++] = byte(
-      mem->ppu->sprite_overflow,
-      mem->ppu->odd_frame,
-      mem->ppu->rendering_enabled,
-      mem->ppu->nmi_output,
-      mem->ppu->nmi_occurred,
-      mem->ppu->frame_ready,
-      mem->ppu->odd_skip_pipe1,
-      mem->ppu->odd_skip_pipe2
-    );
-
-    i += 5;
-  }
-
-  NesAPU_snapshot(mem->apu, base_data, &i);
 
   u8  *cart_data = NULL;
-  size cart_size = 0;
-  Cartridge_get_save_data(mem->cartridge, &cart_data, &cart_size);
+  size cart_qty  = 0;
 
-  if (!cart_data)
-    goto fail;
+  Cartridge_get_save_data(mem->cartridge, &cart_data, &cart_qty);
 
-  *qty  = base_size + cart_size;
-  *data = calloc(*qty, sizeof(u8));
+  if (!cart_data) {
+    return;
+  }
 
-  if (!*data)
-    goto fail;
+  Serial counter = serial_counter();
+  serialize_machine(&counter, mem);
 
-  i = 0;
+  if (!counter.ok || cart_qty > SIZE_MAX - counter.pos) {
+    free(cart_data);
+    return;
+  }
 
-  memcpy(*data + i, base_data, base_size);
-  i += base_size;
-  memcpy(*data + i, cart_data, cart_size);
+  size total  = counter.pos + cart_qty;
+  u8  *buffer = malloc(total);
+
+  if (buffer) {
+    Serial writer = serial_writer(buffer, total);
+
+    serialize_machine(&writer, mem);
+    serial_bytes(&writer, cart_data, cart_qty);
+
+    if (serial_finish(&writer)) {
+      *data = buffer;
+      *qty  = total;
+    } else {
+      free(buffer);
+    }
+  }
 
   free(cart_data);
-  return;
-
-fail:
-  *qty = 0;
-  free(cart_data);
-  *data = NULL;
 }
 
 bool GLobalMemory_load_save_data(GlobalMemory *mem, u8 *data, size qty) {
-  if (!mem || !data)
+  if (!validate_memory(mem) || !mem->cartridge || !data) {
     return false;
+  }
 
-  size base_size =
-    8 + sizeof(NesCPU) + sizeof(NesPPU) + sizeof(NesAPU) + sizeof(GlobalMemory);
+  Serial check = serial_reader(SERIAL_CHECK, data, qty);
 
-  if (qty < base_size)
-    return false;
+  serialize_machine(&check, mem);
 
-  if (
-    data[0] != 'n' || data[1] != 'a' || data[2] != 'n' || data[3] != 'o' ||
-    data[4] != 'N' || data[5] != 'E' || data[6] != 'S' || data[7] != 0x1A
-  ) {
+  if (!check.ok || check.pos > qty) {
     return false;
   }
 
   if (!Cartridge_load_save_data(
-        mem->cartridge, data + base_size, qty - base_size
+        mem->cartridge, data + check.pos, qty - check.pos
       )) {
     return false;
   }
 
-  size i = 8;
+  Serial loader = serial_reader(SERIAL_LOAD, data, check.pos);
 
-  {
-    i += 56;
+  serialize_machine(&loader, mem);
 
-    for (u16 x = 0; x < 0x800; x++) {
-      mem->cpu_ram[x] = data[i++];
-    }
-
-    for (u16 x = 0; x < 0x1000; x++) {
-      mem->ppu_ram[x] = data[i++];
-    }
-
-    for (u8 x = 0; x < 0x20; x++) {
-      mem->ppu_pal[x] = data[i++];
-    }
-
-    mem->last_joy_read_step[0] = data[i++];
-    mem->last_joy_read_step[1] = data[i++];
-
-    mem->audio_accum           = unload_f64(data, &i);
-    mem->audio_previous_sample = unload_f64(data, &i);
-    mem->steps_per_sample      = unload_f64(data, &i);
-
-    mem->oamdma_addr  = unload_16_bit(data, &i);
-    mem->oamdma_index = unload_16_bit(data, &i);
-
-    mem->audio_rate   = unload_32_bit(data, &i);
-    mem->oamdma_latch = data[i++];
-    mem->ppu_bursts   = data[i++];
-
-    for (u8 x = 0; x < 2; x++) {
-      for (u8 y = 0; y < 3; y++) {
-        mem->controllers[x][y] = data[i++];
-      }
-    }
-
-    u8 dma_flags        = data[i++];
-    mem->oamdma_pending = get_bit(dma_flags, 0x80);
-    mem->oamdma_active  = get_bit(dma_flags, 0x40);
-
-    i += 7;
+  if (!serial_finish(&loader)) {
+    return false;
   }
 
-  {
-    mem->cpu->steps      = unload_64_bit(data, &i);
-    mem->cpu->bus_cycles = unload_64_bit(data, &i);
-
-    i += 32;
-
-    mem->cpu->pc = unload_16_bit(data, &i);
-
-    mem->cpu->sp = data[i++];
-    mem->cpu->a  = data[i++];
-    mem->cpu->x  = data[i++];
-    mem->cpu->y  = data[i++];
-    mem->cpu->p  = data[i++];
-
-    i++;
-
-    u8 cpu_flags1               = data[i++];
-    mem->cpu->jammed            = get_bit(cpu_flags1, 0x80);
-    mem->cpu->halted            = get_bit(cpu_flags1, 0x40);
-    mem->cpu->nmi_line          = get_bit(cpu_flags1, 0x20);
-    mem->cpu->nmi_previous      = get_bit(cpu_flags1, 0x10);
-    mem->cpu->nmi_edge_detected = get_bit(cpu_flags1, 0x08);
-    mem->cpu->nmi_edge_deferred = get_bit(cpu_flags1, 0x04);
-    mem->cpu->nmi_pending       = get_bit(cpu_flags1, 0x02);
-    mem->cpu->irq_line_sampled  = get_bit(cpu_flags1, 0x01);
-
-    u8 cpu_flags2                  = data[i++];
-    mem->cpu->irq_detector_pending = get_bit(cpu_flags2, 0x80);
-    mem->cpu->irq_sampled          = get_bit(cpu_flags2, 0x40);
-    mem->cpu->irq_line             = get_bit(cpu_flags2, 0x20);
-    mem->cpu->interrupt_pending    = get_bit(cpu_flags2, 0x10);
-    mem->cpu->reset_pending        = get_bit(cpu_flags2, 0x08);
-
-    i += 6;
+  if (!(mem->audio_accum >= 0.0 && mem->audio_accum < mem->steps_per_sample)) {
+    mem->audio_accum = 0.0;
   }
 
-  {
-    for (size x = 0; x < 256; x++) {
-      mem->ppu->primary_oam[x] = data[i++];
-    }
-
-    for (size x = 0; x < 32; x++) {
-      mem->ppu->secondary_oam[x] = data[i++];
-    }
-
-    mem->ppu->steps               = unload_64_bit(data, &i);
-    mem->ppu->last_2007_read_step = unload_64_bit(data, &i);
-    mem->ppu->first_2007_bus_step = unload_64_bit(data, &i);
-
-    i += 24;
-
-    for (size x = 0; x < 61440; x++) {
-      mem->ppu->frame[x] = data[i++];
-    }
-
-    mem->ppu->dot         = unload_16_bit(data, &i);
-    mem->ppu->scanline    = unload_16_bit(data, &i);
-    mem->ppu->address_bus = unload_16_bit(data, &i);
-
-    mem->ppu->last_bus     = data[i++];
-    mem->ppu->last_bus_ppu = data[i++];
-
-    mem->ppu->control  = data[i++];
-    mem->ppu->mask     = data[i++];
-    mem->ppu->status   = data[i++];
-    mem->ppu->oam_addr = data[i++];
-    mem->ppu->oam_data = data[i++];
-
-    mem->ppu->fine_x       = data[i++];
-    mem->ppu->write_toggle = data[i++];
-
-    mem->ppu->read_buffer = data[i++];
-
-    mem->ppu->v = unload_16_bit(data, &i);
-    mem->ppu->t = unload_16_bit(data, &i);
-
-    mem->ppu->bg_pattern_shift_low    = unload_16_bit(data, &i);
-    mem->ppu->bg_pattern_shift_high   = unload_16_bit(data, &i);
-    mem->ppu->bg_attribute_shift_low  = unload_16_bit(data, &i);
-    mem->ppu->bg_attribute_shift_high = unload_16_bit(data, &i);
-
-    mem->ppu->next_tile_id           = data[i++];
-    mem->ppu->next_tile_attribute    = data[i++];
-    mem->ppu->next_tile_pattern_low  = data[i++];
-    mem->ppu->next_tile_pattern_high = data[i++];
-
-    mem->ppu->sprite_count = data[i++];
-
-    for (size x = 0; x < 8; x++) {
-      mem->ppu->sprite_indices[x] = data[i++];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      mem->ppu->next_sprite_indices[x] = data[i++];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      mem->ppu->sprite_pattern_low[x] = data[i++];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      mem->ppu->sprite_pattern_high[x] = data[i++];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      mem->ppu->sprite_x_counter[x] = data[i++];
-    }
-
-    for (size x = 0; x < 8; x++) {
-      mem->ppu->sprite_attributes[x] = data[i++];
-    }
-
-    mem->ppu->eval_n            = data[i++];
-    mem->ppu->eval_m            = data[i++];
-    mem->ppu->eval_latch        = data[i++];
-    mem->ppu->eval_sec_addr     = data[i++];
-    mem->ppu->eval_sprite_count = data[i++];
-
-    mem->ppu->oam_bus       = data[i++];
-    mem->ppu->oam_bus_decay = data[i++];
-
-    mem->ppu->sprite_fetch_y          = data[i++];
-    mem->ppu->sprite_fetch_tile       = data[i++];
-    mem->ppu->sprite_fetch_attributes = data[i++];
-    mem->ppu->sprite_fetch_x          = data[i++];
-    mem->ppu->sprite_fetch_low        = data[i++];
-    mem->ppu->sprite_fetch_high       = data[i++];
-
-    mem->ppu->sprite_fetch_address = unload_16_bit(data, &i);
-
-    mem->ppu->bg_pixel   = data[i++];
-    mem->ppu->bg_palette = data[i++];
-
-    mem->ppu->sprite_pixel    = data[i++];
-    mem->ppu->sprite_palette  = data[i++];
-    mem->ppu->sprite_priority = data[i++];
-
-    mem->ppu->nmi_delay = data[i++];
-
-    for (size x = 0; x < 8; x++) {
-      mem->ppu->io_bus_decay[x] = unload_32_bit(data, &i);
-    }
-
-    mem->ppu->last_2007_read_val = data[i++];
-
-    u8 ppu_flags1                = data[i++];
-    mem->ppu->eval_copying       = get_bit(ppu_flags1, 0x80);
-    mem->ppu->eval_overflow_mode = get_bit(ppu_flags1, 0x40);
-    mem->ppu->eval_done          = get_bit(ppu_flags1, 0x20);
-    mem->ppu->eval_sprite_zero   = get_bit(ppu_flags1, 0x10);
-    mem->ppu->sprite_zero_next   = get_bit(ppu_flags1, 0x08);
-    mem->ppu->suppress_vblank    = get_bit(ppu_flags1, 0x04);
-    mem->ppu->vblank             = get_bit(ppu_flags1, 0x02);
-    mem->ppu->sprite_zero_hit    = get_bit(ppu_flags1, 0x01);
-
-    u8 ppu_flags2               = data[i++];
-    mem->ppu->sprite_overflow   = get_bit(ppu_flags2, 0x80);
-    mem->ppu->odd_frame         = get_bit(ppu_flags2, 0x40);
-    mem->ppu->rendering_enabled = get_bit(ppu_flags2, 0x20);
-    mem->ppu->nmi_output        = get_bit(ppu_flags2, 0x10);
-    mem->ppu->nmi_occurred      = get_bit(ppu_flags2, 0x08);
-    mem->ppu->frame_ready       = get_bit(ppu_flags2, 0x04);
-    mem->ppu->odd_skip_pipe1    = get_bit(ppu_flags2, 0x02);
-    mem->ppu->odd_skip_pipe2    = get_bit(ppu_flags2, 0x01);
-
-    i += 5;
-  }
-
-  NesAPU_restore(mem->apu, data, &i);
   return true;
 }
