@@ -10,6 +10,13 @@
 #include <thread>
 #include <vector>
 
+enum ColorFilter {
+  NORMAL_COLOR,
+  RED_ONLY_COLOR,
+  GREEN_ONLY_COLOR,
+  BLUE_ONLY_COLOR,
+};
+
 class EmulatorRuntime {
 public:
   static constexpr int    Width      = 256;
@@ -67,6 +74,8 @@ public:
   int64_t                 next_deadline_ns_ = 0;
   int                     region_override_  = -1;
   char                    sha_of_rom_[65]{};
+
+  ColorFilter color_filter_ = NORMAL_COLOR;
 };
 
 #endif

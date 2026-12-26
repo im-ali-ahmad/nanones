@@ -1,4 +1,5 @@
 #include "application.hpp"
+#include "emulator_runtime.hpp"
 
 #include <algorithm>
 #include <imgui.h>
@@ -170,6 +171,25 @@ void Application::render_ui() {
       ImGui::MenuItem("CRT Shader", nullptr, &crt_enabled_);
       ImGui::MenuItem("Smooth Filtering", nullptr, &smooth_filter_);
       ImGui::MenuItem("Integer Scaling", nullptr, &integer_scale_);
+
+      if (ImGui::BeginCombo("Color Filter", color_filter_name_)) {
+        const auto select_filter =
+          [this](const char *name, ColorFilter filter) {
+            const bool selected = runtime_.color_filter_ == filter;
+            if (ImGui::Selectable(name, selected)) {
+              runtime_.color_filter_ = filter;
+              color_filter_name_     = name;
+            }
+            if (selected)
+              ImGui::SetItemDefaultFocus();
+          };
+
+        select_filter("Normal", NORMAL_COLOR);
+        select_filter("Red Only", RED_ONLY_COLOR);
+        select_filter("Green Only", GREEN_ONLY_COLOR);
+        select_filter("Blue Only", BLUE_ONLY_COLOR);
+        ImGui::EndCombo();
+      }
 
       ImGui::EndMenu();
     }

@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <string>
 
-#define NANONES_DESKTOP_VERSION "26.12.26-1"
+#define NANONES_DESKTOP_VERSION "26.12.26-2"
 
 class Application {
 public:
@@ -64,6 +64,7 @@ public:
   bool              was_paused_before_dialog_ = false;
   SDL_Gamepad      *gamepads_[2]              = {nullptr, nullptr};
   int               gamepad_count_            = 0;
+  const char       *color_filter_name_        = "Normal";
 
   void refresh_gamepads();
   void update_gamepads();

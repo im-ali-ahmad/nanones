@@ -322,6 +322,19 @@ void EmulatorRuntime::audio_callback(f64 sample) {
 
 void EmulatorRuntime::frame_callback(framebuffer buffer) {
   if (active_) {
+    if (active_->color_filter_ != NORMAL_COLOR) {
+      if (active_->color_filter_ == RED_ONLY_COLOR) {
+        for (u16 x = 0; x < 61440; x++)
+          buffer[x] &= 0xFFFF0000;
+      } else if (active_->color_filter_ == GREEN_ONLY_COLOR) {
+        for (u16 x = 0; x < 61440; x++)
+          buffer[x] &= 0xFF00FF00;
+      } else if (active_->color_filter_ == BLUE_ONLY_COLOR) {
+        for (u16 x = 0; x < 61440; x++)
+          buffer[x] &= 0xFF0000FF;
+      }
+    }
+
     active_->on_frame(buffer);
   }
 }
