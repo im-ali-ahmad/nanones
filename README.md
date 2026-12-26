@@ -63,7 +63,7 @@ Measured on an AMD Ryzen 3 7330U laptop.
 | `0x003` |   3    |      NO      |
 | `0x004` |   4    |      NO      |
 | `0x005` |   5    |      NO      |
-| `0x007` |   7    |      NO      |
+| `0x007` |   7    |     YES      |
 | `0x016` |   22   |      NO      |
 
 ## Screenshots

@@ -1,13 +1,9 @@
 #ifndef NANONES_SERIAL_H
 #define NANONES_SERIAL_H
 
-#include "core/types.h"
+#include "types.h"
 
 #include <math.h>
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {

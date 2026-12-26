@@ -5,7 +5,6 @@
 #include "cartridge/cartridge.h"
 #include "cpu.h"
 #include "ppu.h"
-#include "types.h"
 
 struct MainEmulator;
 typedef void (*AudioCallback)(struct MainEmulator *emu, f64 sample);

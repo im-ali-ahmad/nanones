@@ -1,6 +1,5 @@
 #include "apu.h"
 
-#include "core/types.h"
 #include "serializer.h"
 
 static const u8 LENGTH_TABLE[32] = {

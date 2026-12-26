@@ -1,10 +1,6 @@
 #include "cartridge.h"
 
 #include "../serializer.h"
-#include "mapper.hpp"
-
-#include <stdio.h>
-#include <string.h>
 
 #define HEADER_SIZE 16
 #define TRAINER_SIZE 512
