@@ -149,11 +149,7 @@ poll_interrupts(NesCPU *c, bool irq_disabled, bool irq_sampled) {
   if (c->interrupt_pending)
     return;
 
-  if (c->nmi_pending) {
-    c->interrupt_pending = true;
-  } else if (irq_sampled && !irq_disabled) {
-    c->interrupt_pending = true;
-  }
+  c->interrupt_pending = c->nmi_pending || (irq_sampled && !irq_disabled);
 }
 
 static void fetch_interrupt_vector(NesCPU *c, bool nmi) {
@@ -226,7 +222,7 @@ static u16 zp0(NesCPU *c, bool _) {
   return read(c, c->pc++);
 }
 
-static inline u16 __zp_index(NesCPU *c, u8 i) {
+static inline u16 zp_index(NesCPU *c, u8 i) {
   u8 zp = zp0(c, false);
 
   read(c, zp);
@@ -235,11 +231,11 @@ static inline u16 __zp_index(NesCPU *c, u8 i) {
 }
 
 static u16 zpx(NesCPU *c, bool _) {
-  return __zp_index(c, c->x);
+  return zp_index(c, c->x);
 }
 
 static u16 zpy(NesCPU *c, bool _) {
-  return __zp_index(c, c->y);
+  return zp_index(c, c->y);
 }
 
 static u16 ab0(NesCPU *c, bool _) {
@@ -249,7 +245,7 @@ static u16 ab0(NesCPU *c, bool _) {
   return ((u16)hi << 8) | lo;
 }
 
-static inline u16 __ab_index(NesCPU *c, u8 i, bool force_dummy) {
+static inline u16 ab_index(NesCPU *c, u8 i, bool force_dummy) {
   u16 base = ab0(c, false);
   u16 addr = base + i;
 
@@ -261,11 +257,11 @@ static inline u16 __ab_index(NesCPU *c, u8 i, bool force_dummy) {
 }
 
 static u16 abx(NesCPU *c, bool force_dummy) {
-  return __ab_index(c, c->x, force_dummy);
+  return ab_index(c, c->x, force_dummy);
 }
 
 static u16 aby(NesCPU *c, bool force_dummy) {
-  return __ab_index(c, c->y, force_dummy);
+  return ab_index(c, c->y, force_dummy);
 }
 
 static u16 ind(NesCPU *c, bool _) {

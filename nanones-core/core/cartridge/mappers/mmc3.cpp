@@ -244,6 +244,9 @@ public:
         case 0xE001:
           irq_enabled = true;
           break;
+
+        default:
+          break;
       }
 
       return;

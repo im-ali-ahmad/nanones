@@ -1,0 +1,22 @@
+---
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  performance-*,
+  portability-*,
+  readability-const-return-type,
+  readability-inconsistent-declaration-parameter-name,
+  readability-redundant-control-flow,
+  readability-simplify-boolean-expr,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result
+
+WarningsAsErrors: ""
+HeaderFilterRegex: "^(nanones-core|nanones-desktop|nanones-tests)/.*"
+FormatStyle: file
+
+CheckOptions:
+  - key: bugprone-suspicious-memset-usage.StrictMode
+    value: "true"

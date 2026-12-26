@@ -65,12 +65,6 @@ class MMC1 : public Mapper {
     size_t bank = selected_prg_bank();
 
     switch ((control >> 2) & 3) {
-      case 0:
-      case 1:
-        bank &= ~size_t(1);
-        bank = (bank + (addr >= 0xC000 ? 1 : 0)) % prg_bank_count;
-        break;
-
       case 2:
         bank = addr < 0xC000 ? prg_outer_bank() % prg_bank_count : bank;
         break;
@@ -80,6 +74,10 @@ class MMC1 : public Mapper {
                  ? bank
                  : (prg_outer_bank() + prg_bank_count - 1) % prg_bank_count;
         break;
+
+      default:
+        bank &= ~size_t(1);
+        bank = (bank + (addr >= 0xC000 ? 1 : 0)) % prg_bank_count;
     }
 
     return bank * PRG_BANK_SIZE + (addr & 0x3FFF);
@@ -96,9 +94,8 @@ class MMC1 : public Mapper {
       case 2:
         change_mirror(NesMirroring::VERTICAL);
         break;
-      case 3:
+      default:
         change_mirror(NesMirroring::HORIZONTAL);
-        break;
     }
   }
 
@@ -134,9 +131,8 @@ class MMC1 : public Mapper {
         chr_bank_1 = result;
         break;
 
-      case 3:
+      default:
         prg_bank = result;
-        break;
     }
 
     shift_register = 0x10;

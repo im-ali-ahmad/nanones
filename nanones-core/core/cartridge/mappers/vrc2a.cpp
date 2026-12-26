@@ -122,6 +122,9 @@ public:
         }
         break;
       }
+
+      default:
+        break;
     }
   }
 

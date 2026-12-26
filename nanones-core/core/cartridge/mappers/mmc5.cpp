@@ -155,9 +155,8 @@ class MMC5 : public Mapper {
       case 2:
         *val = (exram_mode == 0 || exram_mode == 1) ? exram[off] : 0x00;
         break;
-      case 3:
+      default:
         *val = (off < 0x03C0) ? fill_tile : fill_attr;
-        break;
     }
   }
 
@@ -177,7 +176,7 @@ class MMC5 : public Mapper {
         if (exram_mode == 0 || exram_mode == 1)
           exram[off] = val;
         break;
-      case 3:
+      default:
         break;
     }
   }
@@ -245,6 +244,9 @@ public:
           *val = static_cast<u8>(
             (static_cast<u16>(mul_a) * static_cast<u16>(mul_b)) >> 8
           );
+          break;
+
+        default:
           break;
       }
 
@@ -315,9 +317,9 @@ public:
 
     if (addr >= 0x5000 && addr <= 0x5FFF) {
       if (addr >= 0x5C00) {
-        if (exram_mode == 2) {
-          exram[addr & 0x03FF] = val;
-        } else if ((exram_mode == 0 || exram_mode == 1) && !in_frame) {
+        if (
+          exram_mode == 2 || ((exram_mode == 0 || exram_mode == 1) && !in_frame)
+        ) {
           exram[addr & 0x03FF] = val;
         }
 
@@ -401,6 +403,9 @@ public:
         case 0x5206:
           mul_b = val;
           break;
+
+        default:
+          break;
       }
 
       return;
@@ -430,6 +435,9 @@ public:
             map_prg_slot(addr, prg_regs[2], 0, true, true, &val);
           else if (addr < 0xE000)
             map_prg_slot(addr, prg_regs[3], 0, true, true, &val);
+          break;
+
+        default:
           break;
       }
     }
@@ -644,10 +652,7 @@ public:
     Serial loader = serial_reader(SERIAL_LOAD, data, qty);
     serialize(loader);
 
-    if (!serial_finish(&loader))
-      return false;
-
-    return true;
+    return serial_finish(&loader);
   }
 
 private:

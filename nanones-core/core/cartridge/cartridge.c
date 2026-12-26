@@ -188,11 +188,6 @@ NesCartridge *NesCartridge_build(Memory rom_data, const char **error) {
     submapper_id = data[8] >> 4;
 
     switch (data[12] & 0x03) {
-      case 0:
-      case 2:
-        region = NTSC;
-        break;
-
       case 1:
         region = PAL;
         break;
@@ -200,6 +195,9 @@ NesCartridge *NesCartridge_build(Memory rom_data, const char **error) {
       case 3:
         region = DENDY;
         break;
+
+      default:
+        region = NTSC;
     }
   } else {
     prg_size = (size)data[4] * PRG_UNIT;

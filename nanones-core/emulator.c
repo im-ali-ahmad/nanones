@@ -186,9 +186,6 @@ void NesEmulator_load_game_data(
         break;
 
       case PAL:
-        emu->FRAME_RATE = 50.0069789082;
-        break;
-
       case DENDY:
         emu->FRAME_RATE = 50.0069789082;
         break;

@@ -108,11 +108,7 @@ public:
     Serial loader = serial_reader(SERIAL_LOAD, data, qty);
     serialize(loader);
 
-    if (!serial_finish(&loader)) {
-      return false;
-    }
-
-    return true;
+    return serial_finish(&loader);
   }
 
 private:

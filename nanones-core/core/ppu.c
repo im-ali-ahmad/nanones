@@ -104,8 +104,11 @@ static inline u32 io_decay_period(NesRegion region) {
 
 static inline void io_bus_tick(NesPPU *p) {
   for (u8 i = 0; i < 8; i++) {
-    if (p->io_bus_decay[i] && --p->io_bus_decay[i] == 0) {
-      p->last_bus &= (u8) ~(1u << i);
+    if (p->io_bus_decay[i] > 0) {
+      p->io_bus_decay[i]--;
+      if (p->io_bus_decay[i] == 0) {
+        p->last_bus &= (u8) ~(1u << i);
+      }
     }
   }
 }
@@ -444,6 +447,9 @@ static inline void fetch_background(NesPPU *p) {
     case 0:
       load_background_shifters(p);
       increment_x(p);
+      break;
+
+    default:
       break;
   }
 }
