@@ -147,16 +147,16 @@ nanoNES supports SDL3-compatible gamepads with automatic controller detection an
 
 **Gamepad Mapping**
 
-| GAMEPAD INPUT        | NES    |
-| -------------------- | ------ |
-| South (A / Cross)    | A      |
-| East (B / Circle)    | B      |
-| North (Y / Triangle) | SELECT |
-| West (X / Box)       | START  |
-| Left Analog Stick ↑  | UP     |
-| Left Analog Stick ↓  | DOWN   |
-| Left Analog Stick ←  | LEFT   |
-| Left Analog Stick →  | RIGHT  |
+| GAMEPAD INPUT                     | NES    |
+| --------------------------------- | ------ |
+| South (A / Cross) \| LT           | A      |
+| East (B / Circle) \| RT           | B      |
+| North (Y / Triangle)              | SELECT |
+| West (X / Box)                    | START  |
+| Left Analog Stick ↑ \| DPAD UP    | UP     |
+| Left Analog Stick ↓ \| DPAD DOWN  | DOWN   |
+| Left Analog Stick ← \| DPAD LEFT  | LEFT   |
+| Left Analog Stick → \| DPAD RIGHT | RIGHT  |
 
 Analog stick input uses a deadzone to prevent unintended movement caused by stick drift.
 

@@ -37,13 +37,6 @@ static constexpr NesButton buttons[8] = {
   BTN_RIGHT,
 };
 
-static constexpr SDL_GamepadButton gamepad_buttons[8] = {
-  SDL_GAMEPAD_BUTTON_SOUTH,
-  SDL_GAMEPAD_BUTTON_EAST,
-  SDL_GAMEPAD_BUTTON_NORTH,
-  SDL_GAMEPAD_BUTTON_WEST,
-};
-
 static constexpr SDL_Scancode SAVE_SHORTCUT[10] = {
   SDL_SCANCODE_F1,
   SDL_SCANCODE_F2,
@@ -372,10 +365,12 @@ void Application::update_gamepads() {
   if (!runtime_.loaded())
     return;
 
-  constexpr Sint16 DEADZONE = 8000;
+  constexpr Sint16 DEADZONE          = 8000;
+  constexpr Sint16 TRIGGER_THRESHOLD = 8000;
 
   for (int player = 0; player < gamepad_count_; ++player) {
     SDL_Gamepad *gamepad = gamepads_[player];
+
     if (!gamepad || !SDL_GamepadConnected(gamepad))
       continue;
 
@@ -386,11 +381,37 @@ void Application::update_gamepads() {
       y<-DEADZONE, y> DEADZONE, x<-DEADZONE, x> DEADZONE
     };
 
-    for (int i = 0; i < 8; ++i) {
-      bool pressed = i < 4 ? SDL_GetGamepadButton(gamepad, gamepad_buttons[i])
-                           : directions[i - 4];
-      runtime_.set_button(player == 1, buttons[i], pressed);
-    }
+    const bool dpad[4] = {
+      SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_UP),
+      SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_DOWN),
+      SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_LEFT),
+      SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
+    };
+
+    const Sint16 left_trigger =
+      SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+
+    const Sint16 right_trigger =
+      SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+
+    const bool pressed[8] = {
+      SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_SOUTH) ||
+        left_trigger > TRIGGER_THRESHOLD,
+
+      SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_EAST) ||
+        right_trigger > TRIGGER_THRESHOLD,
+
+      SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_NORTH),
+      SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_WEST),
+
+      directions[0] || dpad[0],
+      directions[1] || dpad[1],
+      directions[2] || dpad[2],
+      directions[3] || dpad[3]
+    };
+
+    for (int i = 0; i < 8; ++i)
+      runtime_.set_button(player == 1, buttons[i], pressed[i]);
   }
 }
 
@@ -457,6 +478,7 @@ void Application::process_event(const SDL_Event &event) {
 void Application::update_input(const SDL_Event &event) {
   if (!runtime_.loaded())
     return;
+
   const SDL_Scancode code    = event.key.scancode;
   const bool         pressed = event.type == SDL_EVENT_KEY_DOWN;
   if (gamepad_count_ == 0) {
