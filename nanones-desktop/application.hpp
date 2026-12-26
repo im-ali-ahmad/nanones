@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <string>
 
-#define NANONES_DESKTOP_VERSION "26.12.25-3"
+#define NANONES_DESKTOP_VERSION "26.12.26-1"
 
 class Application {
 public:
@@ -62,6 +62,11 @@ public:
   float             core_fps_        = 60.0988f;
   std::atomic<bool> audio_enabled_{true};
   bool              was_paused_before_dialog_ = false;
+  SDL_Gamepad      *gamepads_[2]              = {nullptr, nullptr};
+  int               gamepad_count_            = 0;
+
+  void refresh_gamepads();
+  void update_gamepads();
 };
 
 #endif

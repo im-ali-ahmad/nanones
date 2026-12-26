@@ -122,7 +122,7 @@ cmake --build build/desktop --parallel
 ./build/desktop/bin/nanones
 ```
 
-#### Key Maps
+#### Keyboard Controls
 
 | PLAYER 1 | PLAYER 2 | NES    |
 | -------- | -------- | ------ |
@@ -130,22 +130,47 @@ cmake --build build/desktop --parallel
 | A        | ←        | LEFT   |
 | S        | ↓        | DOWN   |
 | D        | →        | RIGHT  |
-| U        | Numpad 4 | SELECT |
-| I        | Numpad 5 | START  |
-| K        | Numpad 2 | A      |
-| J        | Numpad 1 | B      |
+| U        | NUMPAD 4 | SELECT |
+| I        | NUMPAD 5 | START  |
+| K        | NUMPAD 2 | A      |
+| J        | NUMPAD 1 | B      |
 
-| SHORTCUT         | WORK                      |
-| ---------------- | ------------------------- |
-| CTRL + 0         | Open ROM                  |
-| Space            | Pause/Resume              |
-| CTRL + S         | Save state                |
-| CTRL + SHIFT + O | Load state                |
-| F11              | Toggle fullscreen         |
-| F[1-10]          | Load state from slot 1-10 |
-| CTRL + F[1-10]   | Save state to slot 1-10   |
+#### Controller Support
 
-Dear ImGui is fetched automatically through CMake FetchContent.
+nanoNES supports SDL3-compatible gamepads with automatic controller detection and hot-plugging.
+
+| Controllers |  PLAYER 1  |  PLAYER 2  |
+| ----------: | :--------: | :--------: |
+|           0 | Keyboard 1 | Keyboard 2 |
+|           1 | Gamepad 1  | Keyboard 1 |
+|   2 or more | Gamepad 1  | Gamepad 2  |
+
+**Gamepad Mapping**
+
+| GAMEPAD INPUT        | NES    |
+| -------------------- | ------ |
+| South (A / Cross)    | A      |
+| East (B / Circle)    | B      |
+| North (Y / Triangle) | SELECT |
+| West (X / Box)       | START  |
+| Left Analog Stick ↑  | UP     |
+| Left Analog Stick ↓  | DOWN   |
+| Left Analog Stick ←  | LEFT   |
+| Left Analog Stick →  | RIGHT  |
+
+Analog stick input uses a deadzone to prevent unintended movement caused by stick drift.
+
+#### Keyboard Shortcuts
+
+| SHORTCUT         | ACTION                     |
+| ---------------- | -------------------------- |
+| CTRL + O         | Open ROM                   |
+| SPACE            | Pause / Resume             |
+| CTRL + S         | Save state                 |
+| CTRL + SHIFT + O | Load state                 |
+| F11              | Toggle fullscreen          |
+| F1–F10           | Load state from slots 1–10 |
+| CTRL + F1–F10    | Save state to slots 1–10   |
 
 ### Core-only library
 

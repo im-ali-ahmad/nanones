@@ -1,5 +1,6 @@
 #include "application.hpp"
 
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_keycode.h>
 
 #define GL_GLEXT_PROTOTYPES
@@ -26,7 +27,21 @@ static constexpr SDL_Scancode keymap[2][8] = {
 };
 
 static constexpr NesButton buttons[8] = {
-  BTN_A, BTN_B, BTN_SELECT, BTN_START, BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT
+  BTN_A,
+  BTN_B,
+  BTN_SELECT,
+  BTN_START,
+  BTN_UP,
+  BTN_DOWN,
+  BTN_LEFT,
+  BTN_RIGHT,
+};
+
+static constexpr SDL_GamepadButton gamepad_buttons[8] = {
+  SDL_GAMEPAD_BUTTON_SOUTH,
+  SDL_GAMEPAD_BUTTON_EAST,
+  SDL_GAMEPAD_BUTTON_NORTH,
+  SDL_GAMEPAD_BUTTON_WEST,
 };
 
 static constexpr SDL_Scancode SAVE_SHORTCUT[10] = {
@@ -57,8 +72,7 @@ static constexpr const char *slots[10] = {
 
 static std::string           g_imgui_ini_path;
 static std::filesystem::path g_pref_dir;
-
-static const char *kDefaultImGuiIni = R"INI(
+static const char           *kDefaultImGuiIni = R"INI(
 [Window][WindowOverViewport_11111111]
 Pos=0,25
 Size=1000,775
@@ -110,9 +124,8 @@ DockSpace       ID=0x08BD597D Window=0x1BBC0F80 Pos=0,25 Size=1000,775 Split=Y S
 static void
 rom_dialog_callback(void *userdata, const char *const *filelist, int) {
   auto *app = static_cast<Application *>(userdata);
-  if (filelist && filelist[0]) {
+  if (filelist && filelist[0])
     app->load_rom(filelist[0]);
-  }
 }
 
 bool Application::initialize() {
@@ -127,7 +140,6 @@ bool Application::initialize() {
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
   SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
   SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
-
   window_ = SDL_CreateWindow(
     "nanoNES",
     1100,
@@ -147,7 +159,6 @@ bool Application::initialize() {
 
   SDL_GL_MakeCurrent(window_, gl_context_);
   SDL_GL_SetSwapInterval(1);
-
   if (!renderer_.initialize()) {
     status_ = "Could not initialize the OpenGL renderer or compile shaders.";
     return false;
@@ -158,7 +169,6 @@ bool Application::initialize() {
   ImGuiIO &io = ImGui::GetIO();
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-
   char *pref_path = SDL_GetPrefPath("nanoNES", "nanoNES");
   if (pref_path) {
     g_pref_dir = std::filesystem::path(pref_path);
@@ -167,12 +177,13 @@ bool Application::initialize() {
     g_imgui_ini_path               = ini_file.string();
     io.IniFilename                 = g_imgui_ini_path.c_str();
     std::error_code ec;
-    if (std::filesystem::exists(ini_file, ec)) {
+    if (std::filesystem::exists(ini_file, ec))
       ImGui::LoadIniSettingsFromDisk(g_imgui_ini_path.c_str());
-    } else {
+    else {
       ImGui::LoadIniSettingsFromMemory(kDefaultImGuiIni);
       ImGui::SaveIniSettingsToDisk(g_imgui_ini_path.c_str());
     }
+
   } else {
     g_pref_dir.clear();
     io.IniFilename = nullptr;
@@ -187,11 +198,11 @@ bool Application::initialize() {
   style.ScrollbarRounding = 3.0f;
   style.GrabRounding      = 3.0f;
   style.WindowPadding     = ImVec2(10.0f, 10.0f);
-
   if (!ImGui_ImplSDL3_InitForOpenGL(window_, gl_context_)) {
     status_ = "Could not initialize the Dear ImGui SDL3 backend.";
     return false;
   }
+
   if (!ImGui_ImplOpenGL3_Init("#version 330")) {
     status_ = "Could not initialize the Dear ImGui OpenGL backend.";
     return false;
@@ -208,6 +219,7 @@ bool Application::initialize() {
     return false;
   }
 
+  refresh_gamepads();
   fps_last_ticks_ = SDL_GetTicks();
   initialized_    = true;
   return true;
@@ -222,12 +234,11 @@ void Application::run() {
       process_event(event);
     }
 
+    update_gamepads();
     update_audio();
-
     runtime_.copy_frame(pixels.data());
     renderer_.upload(pixels.data());
     renderer_.render(crt_enabled_, smooth_filter_);
-
     int drawable_width  = 0;
     int drawable_height = 0;
     SDL_GetWindowSizeInPixels(window_, &drawable_width, &drawable_height);
@@ -235,7 +246,6 @@ void Application::run() {
     glViewport(0, 0, drawable_width, drawable_height);
     glClearColor(0.035f, 0.035f, 0.045f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
-
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
@@ -243,7 +253,6 @@ void Application::run() {
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(window_);
-
     const uint64_t now = SDL_GetTicks();
     if (now - fps_last_ticks_ >= 500) {
       const uint64_t frames = runtime_.frame_count();
@@ -267,7 +276,14 @@ void Application::shutdown() {
   runtime_.stop();
   audio_.shutdown();
   nanones_audio_bind(nullptr);
+  for (auto *gamepad : gamepads_) {
+    if (gamepad)
+      SDL_CloseGamepad(gamepad);
+  }
 
+  gamepads_[0]   = nullptr;
+  gamepads_[1]   = nullptr;
+  gamepad_count_ = 0;
   if (ImGui::GetCurrentContext()) {
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
@@ -296,6 +312,7 @@ bool Application::load_rom(const char *path) {
     status_ = error;
     return false;
   }
+
   rom_path_           = path;
   status_             = "Loaded " + rom_path_;
   mapper_             = runtime_.mapper();
@@ -326,9 +343,68 @@ void Application::set_speed(float value) {
   status_ = "Speed changed";
 }
 
+void Application::refresh_gamepads() {
+  for (int player = 0; player < 2; ++player) {
+    for (int i = 0; i < 8; ++i)
+      runtime_.set_button(player == 1, buttons[i], false);
+    if (gamepads_[player]) {
+      SDL_CloseGamepad(gamepads_[player]);
+      gamepads_[player] = nullptr;
+    }
+  }
+
+  gamepad_count_        = 0;
+  int             count = 0;
+  SDL_JoystickID *ids   = SDL_GetGamepads(&count);
+  if (!ids)
+    return;
+  for (int i = 0; i < count && gamepad_count_ < 2; ++i) {
+    SDL_Gamepad *gamepad = SDL_OpenGamepad(ids[i]);
+    if (gamepad)
+      gamepads_[gamepad_count_++] = gamepad;
+  }
+
+  SDL_free(ids);
+  status_ = std::to_string(gamepad_count_) + " controller(s) connected";
+}
+
+void Application::update_gamepads() {
+  if (!runtime_.loaded())
+    return;
+
+  constexpr Sint16 DEADZONE = 8000;
+
+  for (int player = 0; player < gamepad_count_; ++player) {
+    SDL_Gamepad *gamepad = gamepads_[player];
+    if (!gamepad || !SDL_GamepadConnected(gamepad))
+      continue;
+
+    const Sint16 x = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX);
+    const Sint16 y = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY);
+
+    const bool directions[4] = {
+      y<-DEADZONE, y> DEADZONE, x<-DEADZONE, x> DEADZONE
+    };
+
+    for (int i = 0; i < 8; ++i) {
+      bool pressed = i < 4 ? SDL_GetGamepadButton(gamepad, gamepad_buttons[i])
+                           : directions[i - 4];
+      runtime_.set_button(player == 1, buttons[i], pressed);
+    }
+  }
+}
+
 void Application::process_event(const SDL_Event &event) {
   if (event.type == SDL_EVENT_QUIT) {
     running_ = false;
+    return;
+  }
+
+  if (
+    event.type == SDL_EVENT_GAMEPAD_ADDED ||
+    event.type == SDL_EVENT_GAMEPAD_REMOVED
+  ) {
+    refresh_gamepads();
     return;
   }
 
@@ -337,19 +413,15 @@ void Application::process_event(const SDL_Event &event) {
     return;
   }
 
-  if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) {
+  if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat)
     return;
-  }
-
   const bool ctrl  = (event.key.mod & SDL_KMOD_CTRL) != 0;
   const bool shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
-
   if (ctrl && event.key.key == SDLK_O) {
-    if (shift) {
+    if (shift)
       load_state_dialog();
-    } else {
+    else
       open_rom_dialog();
-    }
     return;
   }
 
@@ -372,11 +444,10 @@ void Application::process_event(const SDL_Event &event) {
   const SDL_Scancode sc = event.key.scancode;
   if (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F10) {
     const int idx = static_cast<int>(sc - SDL_SCANCODE_F1);
-    if (ctrl) {
+    if (ctrl)
       save_to_slot(idx);
-    } else {
+    else
       load_from_slot(idx);
-    }
     return;
   }
 
@@ -384,24 +455,29 @@ void Application::process_event(const SDL_Event &event) {
 }
 
 void Application::update_input(const SDL_Event &event) {
-  if (!runtime_.loaded()) {
+  if (!runtime_.loaded())
     return;
-  }
   const SDL_Scancode code    = event.key.scancode;
-  const bool         pressed = (event.type == SDL_EVENT_KEY_DOWN);
-  for (int player = 0; player < 2; ++player) {
-    for (int index = 0; index < 8; ++index) {
-      if (keymap[player][index] == code) {
-        runtime_.set_button(player == 1, buttons[index], pressed);
+  const bool         pressed = event.type == SDL_EVENT_KEY_DOWN;
+  if (gamepad_count_ == 0) {
+    for (int player = 0; player < 2; ++player) {
+      for (int index = 0; index < 8; ++index) {
+        if (keymap[player][index] == code)
+          runtime_.set_button(player == 1, buttons[index], pressed);
       }
+    }
+
+  } else if (gamepad_count_ == 1) {
+    for (int index = 0; index < 8; ++index) {
+      if (keymap[0][index] == code)
+        runtime_.set_button(true, buttons[index], pressed);
     }
   }
 }
 
 void Application::update_audio() {
-  if (runtime_.max_mode()) {
+  if (runtime_.max_mode())
     return;
-  }
   audio_.pump();
 }
 
@@ -410,28 +486,26 @@ void Application::open_rom_dialog() {
     {"NES ROM",   "nes"},
     {"All files", "*"  }
   };
+
   SDL_ShowOpenFileDialog(
     rom_dialog_callback, this, window_, filters, 2, nullptr, false
   );
 }
 
 void Application::save_state_dialog() {
-  if (!runtime_.loaded()) {
+  if (!runtime_.loaded())
     return;
-  }
-
   was_paused_before_dialog_ = runtime_.paused();
   runtime_.set_paused(true);
-
   static constexpr SDL_DialogFileFilter filters[] = {
     {"nanoNES state", "sav"}
   };
+
   SDL_ShowSaveFileDialog(
     [](void *userdata, const char *const *files, int) {
       auto *app = static_cast<Application *>(userdata);
-      if (files && files[0] && !app->runtime_.save_state(files[0])) {
+      if (files && files[0] && !app->runtime_.save_state(files[0]))
         app->status_ = "Could not save state";
-      }
       app->audio_.flush();
       app->runtime_.set_paused(app->was_paused_before_dialog_);
     },
@@ -444,22 +518,19 @@ void Application::save_state_dialog() {
 }
 
 void Application::load_state_dialog() {
-  if (!runtime_.loaded()) {
+  if (!runtime_.loaded())
     return;
-  }
-
   was_paused_before_dialog_ = runtime_.paused();
   runtime_.set_paused(true);
-
   static constexpr SDL_DialogFileFilter filters[] = {
     {"nanoNES state", "sav"}
   };
+
   SDL_ShowOpenFileDialog(
     [](void *userdata, const char *const *files, int) {
       auto *app = static_cast<Application *>(userdata);
-      if (files && files[0] && !app->runtime_.load_state(files[0])) {
+      if (files && files[0] && !app->runtime_.load_state(files[0]))
         app->status_ = "Could not load state";
-      }
       app->audio_.flush();
       app->runtime_.set_paused(app->was_paused_before_dialog_);
     },
@@ -474,19 +545,16 @@ void Application::load_state_dialog() {
 
 void Application::update_title() {
   std::string title = "nanoNES";
-  if (!rom_path_.empty()) {
+  if (!rom_path_.empty())
     title += " — " + rom_path_;
-  }
-  if (runtime_.max_mode()) {
+  if (runtime_.max_mode())
     title += " [MAX]";
-  }
   SDL_SetWindowTitle(window_, title.c_str());
 }
 
 bool Application::slot_exists(int idx) const {
-  if (!runtime_.loaded() || g_pref_dir.empty() || idx < 0 || idx >= 10) {
+  if (!runtime_.loaded() || g_pref_dir.empty() || idx < 0 || idx >= 10)
     return false;
-  }
   std::error_code ec;
   return std::filesystem::exists(
     g_pref_dir / runtime_.sha_of_rom_ / slots[idx], ec
@@ -494,18 +562,17 @@ bool Application::slot_exists(int idx) const {
 }
 
 bool Application::save_to_slot(int idx) {
-  if (!runtime_.loaded() || g_pref_dir.empty() || idx < 0 || idx >= 10) {
+  if (!runtime_.loaded() || g_pref_dir.empty() || idx < 0 || idx >= 10)
     return false;
-  }
   const std::filesystem::path slot_dir  = g_pref_dir / runtime_.sha_of_rom_;
   const std::filesystem::path slot_file = slot_dir / slots[idx];
   std::error_code             ec;
   std::filesystem::create_directories(slot_dir, ec);
-
   if (runtime_.save_state(slot_file.string().c_str())) {
     status_ = "Saved state to slot " + std::to_string(idx + 1);
     return true;
   }
+
   status_ = "Failed to save slot " + std::to_string(idx + 1);
   return false;
 }
@@ -515,14 +582,15 @@ bool Application::load_from_slot(int idx) {
     status_ = "Slot " + std::to_string(idx + 1) + " is empty";
     return false;
   }
+
   const std::filesystem::path slot_file =
     g_pref_dir / runtime_.sha_of_rom_ / slots[idx];
-
   if (runtime_.load_state(slot_file.string().c_str())) {
     audio_.flush();
     status_ = "Loaded state from slot " + std::to_string(idx + 1);
     return true;
   }
+
   status_ = "Failed to load slot " + std::to_string(idx + 1);
   return false;
 }
