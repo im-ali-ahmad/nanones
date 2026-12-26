@@ -1,10 +1,22 @@
+ <div align="center">
+
 <img src="assets/icon.png" alt="nanoNES icon" width="256" height="256">
 
 # nanoNES
 
 **A high-performance, cross-platform Nintendo Entertainment System emulator written in C and C++.**
 
-nanoNES features a standalone emulation core and a modern desktop frontend built with Dear ImGui, SDL3, and OpenGL 3.3.
+A standalone emulation core with a modern desktop frontend powered by Dear ImGui, SDL3, and OpenGL 3.3.
+
+<p>
+  <a href="https://github.com/im-ali-ahmad/nanones/stargazers"><img src="https://img.shields.io/github/stars/im-ali-ahmad/nanones?style=for-the-badge&logo=github&logoColor=e0def4&label=STARS&color=c4a7e7&labelColor=2a273f" alt="GitHub Stars"></a>
+  <img src="https://img.shields.io/badge/PLATFORM-Linux%20%7C%20Windows%20%7C%20macOS-9ccfd8?style=for-the-badge&labelColor=2a273f" alt="Platforms">
+  <img src="https://img.shields.io/badge/IMPORT-iNES%20%7C%20NES%202.0-ea9a97?style=for-the-badge&labelColor=2a273f" alt="ROM Formats">
+</p>
+
+</div>
+
+---
 
 ## Features
 
@@ -20,60 +32,58 @@ nanoNES features a standalone emulation core and a modern desktop frontend built
 
 ## Performance
 
-Measured on an AMD Ryzen 3 7330U laptop:
+Measured on an AMD Ryzen 3 7330U laptop.
 
-- **450+ FPS** (PEAK: **483.2 FPS**) in the core performance benchmark.
-- **250+ FPS** (PEAK: **292.8 FPS**) in desktop maximum-speed mode.
+| Benchmark        |  Average |          Peak |
+| :--------------- | -------: | ------------: |
+| Core benchmark   | 450+ FPS | **483.2 FPS** |
+| Desktop MAX mode | 250+ FPS | **292.8 FPS** |
 
-Results depend on hardware and workload. These figures represent emulation throughput, not native NES refresh rates.
+<sub>Emulation throughput, not native NES refresh rate. Results vary by hardware and workload.</sub>
 
 ## Tests
 
-| RESULT  | QTY |
-| ------- | --- |
-| PASSED  | 170 |
-| FAILED  | 0   |
-| UNKNOWN | 1   |
+| Result                                     | Quantity |
+| :----------------------------------------- | -------: |
+| <span style="color:#9ccfd8">PASSED</span>  |      170 |
+| <span style="color:#eb6f92">FAILED</span>  |        0 |
+| <span style="color:#f6c177">UNKNOWN</span> |        1 |
 
-Known test ACCURACY: **100.00%**
+**Recognized test accuracy: 100.00%**
 
-For [given ROMs](assets/test-roms) only
+<sub>Based on recognized results from the diagnostic ROMs in <a href="assets/test-roms/">assets/test-roms/</a>. Unknown results are excluded.</sub>
 
 ## Mappers
 
-|  HEX  | NUMBER | SAVE SUPPORT |
-| :---: | :----: | :----------: |
-| 0x000 |   0    |     YES      |
-| 0x001 |   1    |      NO      |
-| 0x002 |   2    |      NO      |
-| 0x003 |   3    |      NO      |
-| 0x004 |   4    |      NO      |
-| 0x005 |   5    |      NO      |
-| 0x007 |   7    |      NO      |
-| 0x016 |   22   |      NO      |
+|   HEX   | Number | Save Support |
+| :-----: | :----: | :----------: |
+| `0x000` |   0    |     YES      |
+| `0x001` |   1    |      NO      |
+| `0x002` |   2    |      NO      |
+| `0x003` |   3    |      NO      |
+| `0x004` |   4    |      NO      |
+| `0x005` |   5    |      NO      |
+| `0x007` |   7    |      NO      |
+| `0x016` |   22   |      NO      |
 
 ## Screenshots
 
-| 'Super Mario' on nanoNES                                          | 'Konami Contra' on nanoNES                               | 'Battleloads Double Dragon' on nanoNES                             |
-| ----------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------ |
-| ![Super Mario NANONES](assets/screenshots/supermario-nanones.png) | ![Contra NANONES](assets/screenshots/contra-nanones.png) | ![Battleloads NANONES](assets/screenshots/battleloads-nanones.png) |
+|                   Super Mario — nanoNES                   |                 Contra — nanoNES                 |                   Battletoads Double Dragon — nanoNES                    |
+| :-------------------------------------------------------: | :----------------------------------------------: | :----------------------------------------------------------------------: |
+| ![Super Mario](assets/screenshots/supermario-nanones.png) | ![Contra](assets/screenshots/contra-nanones.png) | ![Battletoads Double Dragon](assets/screenshots/battleloads-nanones.png) |
 
-<details open>
-<summary><b>Super Mario — nanoNES</b></summary>
+<details>
+<summary><b>Gameplay Videos</b></summary>
+
+**Super Mario**
 
 https://github.com/user-attachments/assets/f7fa65b6-eeea-44ad-b83d-dcee0bbae9d1
 
-</details>
-
-<details>
-<summary><b>Contra — nanoNES</b></summary>
+**Contra**
 
 https://github.com/user-attachments/assets/4e248d48-484a-4766-bd71-85d7ca013fac
 
-</details>
-
-<details>
-<summary><b>Battleloads Double Dragon — nanoNES</b></summary>
+**Battletoads Double Dragon**
 
 https://github.com/user-attachments/assets/1019fdc7-71be-4a9d-8afa-5ede9161b2a5
 
@@ -89,29 +99,29 @@ nanoNES/
 │   ├── emulator.c
 │   └── emulator.h
 ├── nanones-desktop/    # SDL3, OpenGL and Dear ImGui frontend
-├── nanones-tests/      # CPU tests and performance benchmark
+├── nanones-tests/      # Diagnostic tests and benchmarks
 ├── LICENSE
 └── README.md
 ```
 
 ## Building
 
-**Requirements:** CMake 3.21+, C23/C++23 compilers, Git, SDL3 and OpenGL 3.3.
+**Requirements:** CMake 3.21+, C23/C++23 compilers, Git, SDL3, and OpenGL 3.3.
 
-Arch Linux:
+**Arch Linux**
 
 ```bash
 sudo pacman -S base-devel cmake git sdl3 mesa
 ```
 
-Ubuntu/Debian:
+**Ubuntu / Debian**
 
 ```bash
 sudo apt install build-essential cmake git \
     pkg-config libsdl3-dev libgl-dev
 ```
 
-### Desktop application
+### Desktop Application
 
 ```bash
 cmake -S nanones-desktop -B build/desktop \
@@ -122,24 +132,24 @@ cmake --build build/desktop --parallel
 ./build/desktop/bin/nanones
 ```
 
-#### Keyboard Controls
+### Keyboard Controls
 
-| PLAYER 1 | PLAYER 2 | NES    |
-| -------- | -------- | ------ |
-| W        | ↑        | UP     |
-| A        | ←        | LEFT   |
-| S        | ↓        | DOWN   |
-| D        | →        | RIGHT  |
-| U        | NUMPAD 4 | SELECT |
-| I        | NUMPAD 5 | START  |
-| K        | NUMPAD 2 | A      |
-| J        | NUMPAD 1 | B      |
+| Player 1 | Player 2 |  NES   |
+| :------: | :------: | :----: |
+|   `W`    |   `↑`    |   UP   |
+|   `A`    |   `←`    |  LEFT  |
+|   `S`    |   `↓`    |  DOWN  |
+|   `D`    |   `→`    | RIGHT  |
+|   `U`    | NUMPAD 4 | SELECT |
+|   `I`    | NUMPAD 5 | START  |
+|   `K`    | NUMPAD 2 |   A    |
+|   `J`    | NUMPAD 1 |   B    |
 
-#### Controller Support
+### Controller Support
 
-nanoNES supports SDL3-compatible gamepads with automatic controller detection and hot-plugging.
+SDL3-compatible gamepads support automatic detection and hot-plugging.
 
-| Controllers |  PLAYER 1  |  PLAYER 2  |
+| Controllers |  Player 1  |  Player 2  |
 | ----------: | :--------: | :--------: |
 |           0 | Keyboard 1 | Keyboard 2 |
 |           1 | Gamepad 1  | Keyboard 1 |
@@ -147,34 +157,29 @@ nanoNES supports SDL3-compatible gamepads with automatic controller detection an
 
 **Gamepad Mapping**
 
-| GAMEPAD INPUT                     | NES    |
-| --------------------------------- | ------ |
-| South (A / Cross) \| LT           | A      |
-| East (B / Circle) \| RT           | B      |
-| North (Y / Triangle)              | SELECT |
-| West (X / Box)                    | START  |
-| Left Analog Stick ↑ \| DPAD UP    | UP     |
-| Left Analog Stick ↓ \| DPAD DOWN  | DOWN   |
-| Left Analog Stick ← \| DPAD LEFT  | LEFT   |
-| Left Analog Stick → \| DPAD RIGHT | RIGHT  |
+| Gamepad Input           |    NES     |
+| :---------------------- | :--------: |
+| South (A / Cross) or LT |     A      |
+| East (B / Circle) or RT |     B      |
+| North (Y / Triangle)    |   SELECT   |
+| West (X / Square)       |   START    |
+| Left Stick / D-Pad      | Directions |
 
-Analog stick input uses a deadzone to prevent unintended movement caused by stick drift.
+Analog stick input uses a deadzone to prevent unintended movement.
 
-#### Keyboard Shortcuts
+### Keyboard Shortcuts
 
-| SHORTCUT         | ACTION                     |
-| ---------------- | -------------------------- |
-| CTRL + O         | Open ROM                   |
-| SPACE            | Pause / Resume             |
-| CTRL + S         | Save state                 |
-| CTRL + SHIFT + O | Load state                 |
-| F11              | Toggle fullscreen          |
-| F1–F10           | Load state from slots 1–10 |
-| CTRL + F1–F10    | Save state to slots 1–10   |
+| Shortcut           | Action                |
+| :----------------- | :-------------------- |
+| `CTRL + O`         | Open ROM              |
+| `SPACE`            | Pause / Resume        |
+| `CTRL + S`         | Save state            |
+| `CTRL + SHIFT + O` | Load state            |
+| `F11`              | Toggle fullscreen     |
+| `F1–F10`           | Load state slots 1–10 |
+| `CTRL + F1–F10`    | Save state slots 1–10 |
 
-### Core-only library
-
-Shared library:
+### Core-only Library
 
 ```bash
 cmake -S nanones-core -B build/core \
@@ -197,11 +202,11 @@ cmake --build build/tests --parallel
 cmake --build build/tests --target run-tests
 ```
 
-The test utilities include `nestest` and `nanones-performance`. Additional diagnostic ROMs are available in `assets/test-roms/`.
+Test utilities include `nestest` and `nanones-performance`. Additional diagnostic ROMs are available in `assets/test-roms/`.
 
 ## Library API
 
-Include the public header:
+The standalone core exposes a C API through `emulator.h`.
 
 ```c
 #include <emulator.h>
@@ -211,20 +216,21 @@ NesEmulator *emu = NesEmulator_new(
 );
 
 const char *error = NULL;
+
 NesEmulator_load_game_file(emu, "game.nes", &error);
 
 if (!error)
     NesEmulator_clock(emu);
 ```
 
-See `nanones-core/emulator.h` for the complete API.
+See [`nanones-core/emulator.h`](nanones-core/emulator.h) for the complete API.
 
 ## License
 
 Distributed under the [MIT License](LICENSE).
 
-## Disclaimer & Third-Party Trademarks
+## Disclaimer
 
-All video game screenshots, titles, characters, and related imagery displayed in this repository are the property of their respective copyright holders and trademark owners.
+Nintendo, NES, game titles, characters, screenshots, and related imagery are the property of their respective copyright holders and trademark owners.
 
-These images are used strictly for non-commercial, educational, and technical demonstration purposes (such as showcasing shader effects). No copyright infringement is intended, and the use of these assets does not imply any affiliation with, sponsorship by, or endorsement from the respective game publishers or developers.
+Game imagery is used for non-commercial educational and technical demonstration purposes. nanoNES is an independent project and is not affiliated with, sponsored by, or endorsed by Nintendo or any game publisher.

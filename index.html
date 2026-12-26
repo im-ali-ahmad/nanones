@@ -1,0 +1,1688 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta
+      name="description"
+      content="nanoNES — an open-source NES emulator written in C and C++."
+    />
+    <title>nanoNES</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #f8f9f7;
+        --surface-2: #f0f3ef;
+        --text: #424a45;
+        --muted: #929a94;
+        --border: #e9ede9;
+        --purple: #a69bc7;
+        --purple-light: #f2eff8;
+        --blue: #9bb9c7;
+        --blue-light: #eff5f7;
+        --green: #9bb5a3;
+        --green-light: #f0f5f1;
+        --pink: #c9a5b0;
+        --pink-light: #f8f1f3;
+        --yellow: #c8b58e;
+        --mono: "DM Mono", monospace;
+        --max: 1080px;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        border-radius: 0 !important;
+        font-family: var(--mono);
+        font-weight: 400;
+      }
+
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 85px;
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--mono);
+        font-size: 13px;
+        line-height: 1.8;
+        letter-spacing: -0.4px;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button {
+        font: inherit;
+      }
+
+      a:focus-visible,
+      button:focus-visible {
+        outline: 2px solid var(--purple);
+        outline-offset: 4px;
+      }
+
+      ::selection {
+        color: var(--text);
+        background: var(--purple-light);
+      }
+
+      .container {
+        width: min(var(--max), calc(100% - 48px));
+        margin-inline: auto;
+      }
+
+      .section {
+        padding: 85px 0;
+      }
+
+      .eyebrow {
+        color: var(--muted);
+        font-size: 10px;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+      }
+
+      .section-heading {
+        max-width: 570px;
+        margin-bottom: 35px;
+      }
+
+      .section-heading h2 {
+        margin-top: 10px;
+        font-size: clamp(25px, 4vw, 36px);
+        line-height: 1.3;
+        letter-spacing: -1.5px;
+        font-weight: 500;
+      }
+
+      .section-heading p {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .topbar {
+        position: sticky;
+        z-index: 100;
+        top: 0;
+        background: rgba(255, 255, 255, 0.94);
+        border-bottom: 1px solid var(--border);
+        backdrop-filter: blur(12px);
+      }
+
+      .nav {
+        min-height: 68px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 25px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 16px;
+        font-weight: 500;
+      }
+
+      .brand img {
+        width: 30px;
+        height: 30px;
+        object-fit: contain;
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 25px;
+      }
+
+      .nav-links a {
+        color: var(--muted);
+        font-size: 11px;
+        transition: color 0.2s;
+      }
+
+      .nav-links a:hover,
+      .nav-links a.active {
+        color: var(--purple);
+      }
+
+      .nav-github {
+        padding: 7px 12px;
+        border: 1px solid var(--border);
+      }
+
+      .nav-github:hover {
+        background: var(--purple-light);
+        border-color: var(--purple);
+      }
+
+      .menu-toggle {
+        display: none;
+        width: 38px;
+        height: 38px;
+        background: white;
+        border: 1px solid var(--border);
+        color: var(--text);
+        cursor: pointer;
+        font-size: 18px;
+      }
+
+      .hero {
+        position: relative;
+        overflow: hidden;
+        padding: 100px 0 80px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .hero::before {
+        position: absolute;
+        z-index: -1;
+        top: -200px;
+        right: -150px;
+        width: 600px;
+        height: 600px;
+        content: "";
+        background: radial-gradient(
+          circle,
+          #f0edf9,
+          #faf9fc 42%,
+          transparent 70%
+        );
+        animation: float 9s ease-in-out infinite alternate;
+      }
+
+      .hero-grid {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        align-items: center;
+        gap: 50px;
+      }
+
+      .hero h1 {
+        margin-top: 20px;
+        font-size: clamp(48px, 8vw, 76px);
+        line-height: 1.12;
+        letter-spacing: -5px;
+        font-weight: 500;
+      }
+
+      .hero h1 span {
+        color: var(--purple);
+      }
+
+      .type-line {
+        min-height: 30px;
+        margin-top: 20px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .cursor {
+        display: inline-block;
+        width: 7px;
+        height: 14px;
+        margin-left: 4px;
+        background: var(--purple);
+        vertical-align: -2px;
+        animation: blink 0.8s steps(2, start) infinite;
+      }
+
+      .hero-description {
+        max-width: 460px;
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 2;
+      }
+
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 28px;
+      }
+
+      .button {
+        display: inline-flex;
+        min-height: 42px;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 0 16px;
+        border: 1px solid transparent;
+        font-size: 11px;
+        transition:
+          transform 0.2s,
+          background 0.2s;
+      }
+
+      .button:hover {
+        transform: translateY(-3px);
+      }
+
+      .button-primary {
+        color: white;
+        background: var(--purple);
+      }
+
+      .button-primary:hover {
+        background: #9387b9;
+      }
+
+      .button-secondary {
+        background: white;
+        border-color: var(--border);
+      }
+
+      .button-secondary:hover {
+        background: var(--purple-light);
+        border-color: var(--purple);
+      }
+
+      .hero-note {
+        margin-top: 22px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .hero-art {
+        display: flex;
+        min-height: 340px;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .hero-art svg {
+        width: 100%;
+        max-width: 420px;
+        overflow: visible;
+        animation: float 5s ease-in-out infinite alternate;
+      }
+
+      .orbit {
+        transform-origin: center;
+        animation: rotate 30s linear infinite;
+      }
+
+      .pixel {
+        animation: pulse 3s ease-in-out infinite alternate;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .stat {
+        padding: 24px 18px;
+        border-right: 1px solid var(--border);
+      }
+
+      .stat:first-child {
+        padding-left: 0;
+      }
+
+      .stat:last-child {
+        border-right: 0;
+      }
+
+      .stat strong {
+        display: block;
+        font-size: 25px;
+        font-weight: 500;
+      }
+
+      .stat span {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .feature-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-top: 1px solid var(--border);
+        border-left: 1px solid var(--border);
+      }
+
+      .feature {
+        min-height: 175px;
+        padding: 24px;
+        border-right: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        transition: background 0.2s;
+      }
+
+      .feature:hover {
+        background: var(--surface);
+      }
+
+      .feature-icon {
+        display: flex;
+        width: 38px;
+        height: 38px;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 18px;
+      }
+
+      .feature-icon svg {
+        width: 22px;
+        height: 22px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: square;
+        stroke-linejoin: miter;
+      }
+
+      .feature:nth-child(3n + 1) .feature-icon {
+        color: var(--purple);
+        background: var(--purple-light);
+      }
+
+      .feature:nth-child(3n + 2) .feature-icon {
+        color: var(--blue);
+        background: var(--blue-light);
+      }
+
+      .feature:nth-child(3n) .feature-icon {
+        color: var(--green);
+        background: var(--green-light);
+      }
+
+      .feature h3 {
+        margin-bottom: 6px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      .feature p {
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.9;
+      }
+
+      .showcase {
+        background: var(--surface);
+        border-block: 1px solid var(--border);
+      }
+
+      .showcase-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+
+      .showcase-card {
+        overflow: hidden;
+        background: white;
+        border: 1px solid var(--border);
+        transition:
+          transform 0.2s,
+          border-color 0.2s;
+      }
+
+      .showcase-card:hover {
+        transform: translateY(-4px);
+        border-color: var(--purple);
+      }
+
+      .showcase-card img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        background: var(--surface-2);
+      }
+
+      .showcase-caption {
+        padding: 14px;
+      }
+
+      .showcase-caption h3 {
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      .showcase-caption p {
+        margin-top: 3px;
+        color: var(--muted);
+        font-size: 9px;
+      }
+
+      .video-link {
+        display: inline-block;
+        margin-top: 10px;
+        color: var(--purple);
+        font-size: 10px;
+      }
+
+      .video-link:hover {
+        text-decoration: underline;
+      }
+
+      .performance-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+
+      .performance-card {
+        padding: 25px;
+        border: 1px solid var(--border);
+      }
+
+      .performance-card:nth-child(1) {
+        background: var(--purple-light);
+      }
+
+      .performance-card:nth-child(2) {
+        background: var(--blue-light);
+      }
+
+      .performance-card .label {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .performance-card strong {
+        display: block;
+        margin-top: 10px;
+        font-size: clamp(36px, 5vw, 52px);
+        letter-spacing: -3px;
+        font-weight: 500;
+      }
+
+      .performance-card p {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .performance-note {
+        margin-top: 15px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .compatibility {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 40px;
+        align-items: start;
+      }
+
+      .compatibility h3 {
+        margin-bottom: 15px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      .compatibility-list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        border-top: 1px solid var(--border);
+        border-left: 1px solid var(--border);
+      }
+
+      .compatibility-item {
+        padding: 13px;
+        border-right: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        font-size: 11px;
+      }
+
+      .compatibility-item span {
+        display: block;
+        color: var(--muted);
+        font-size: 9px;
+      }
+
+      .test-box {
+        padding: 25px;
+        background: var(--green-light);
+        border: 1px solid #e1ece3;
+      }
+
+      .test-box strong {
+        color: #7b9e86;
+        font-size: 38px;
+        font-weight: 500;
+      }
+
+      .test-box h3 {
+        margin-top: 5px;
+      }
+
+      .test-box p {
+        color: #84998a;
+        font-size: 11px;
+      }
+
+      .test-details {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin-top: 20px;
+        padding-top: 15px;
+        border-top: 1px solid #dce8de;
+        color: #84998a;
+        font-size: 9px;
+      }
+
+      .import-panel {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        border: 1px solid var(--border);
+      }
+
+      .import-block {
+        padding: 25px;
+      }
+
+      .import-block + .import-block {
+        border-left: 1px solid var(--border);
+      }
+
+      .import-block .tag {
+        display: inline-block;
+        margin-bottom: 15px;
+        padding: 4px 7px;
+        color: var(--purple);
+        background: var(--purple-light);
+        font-size: 9px;
+      }
+
+      .import-block h3 {
+        margin-bottom: 8px;
+        font-size: 15px;
+        font-weight: 500;
+      }
+
+      .import-block p {
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .platforms {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 20px;
+      }
+
+      .platform {
+        padding: 7px 10px;
+        color: var(--muted);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-size: 9px;
+      }
+
+      .build-section {
+        background: var(--surface);
+        border-block: 1px solid var(--border);
+      }
+
+      .build-layout {
+        display: grid;
+        grid-template-columns: 0.8fr 1.2fr;
+        gap: 40px;
+        align-items: start;
+      }
+
+      .build-info h2 {
+        margin-top: 10px;
+        font-size: 32px;
+        line-height: 1.3;
+        letter-spacing: -1.5px;
+        font-weight: 500;
+      }
+
+      .build-info p {
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .build-info a {
+        color: var(--purple);
+      }
+
+      .terminal {
+        overflow: hidden;
+        background: white;
+        border: 1px solid var(--border);
+      }
+
+      .terminal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 11px 14px;
+        background: #fbfbfa;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .terminal-title {
+        color: var(--muted);
+        font-size: 9px;
+      }
+
+      .copy-button {
+        padding: 5px 9px;
+        color: var(--purple);
+        background: white;
+        border: 1px solid var(--border);
+        cursor: pointer;
+        font-size: 9px;
+      }
+
+      .copy-button:hover {
+        background: var(--purple-light);
+      }
+
+      pre {
+        overflow-x: auto;
+        padding: 20px;
+        color: #77758a;
+        font-size: 10px;
+        line-height: 2;
+        white-space: pre;
+      }
+
+      .command {
+        color: #9585b9;
+      }
+
+      .api-box {
+        margin-top: 15px;
+        background: white;
+        border: 1px solid var(--border);
+      }
+
+      .api-box pre {
+        color: #738b92;
+      }
+
+      .links-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-top: 1px solid var(--border);
+        border-left: 1px solid var(--border);
+      }
+
+      .resource-link {
+        display: flex;
+        min-height: 85px;
+        flex-direction: column;
+        justify-content: center;
+        padding: 17px;
+        border-right: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        transition: background 0.2s;
+      }
+
+      .resource-link:hover {
+        background: var(--purple-light);
+      }
+
+      .resource-link strong {
+        font-size: 11px;
+        font-weight: 500;
+      }
+
+      .resource-link span {
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 9px;
+      }
+
+      .footer {
+        padding: 35px 0;
+        border-top: 1px solid var(--border);
+      }
+
+      .footer-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+      }
+
+      .footer p {
+        color: var(--muted);
+        font-size: 9px;
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .footer-links a:hover {
+        color: var(--purple);
+      }
+
+      .reveal {
+        opacity: 0;
+        transform: translateY(14px);
+        transition:
+          opacity 0.7s ease,
+          transform 0.7s ease;
+      }
+
+      .reveal.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      @keyframes blink {
+        to {
+          visibility: hidden;
+        }
+      }
+
+      @keyframes float {
+        from {
+          transform: translateY(-6px);
+        }
+        to {
+          transform: translateY(8px);
+        }
+      }
+
+      @keyframes rotate {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes pulse {
+        from {
+          opacity: 0.45;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+
+      @media (max-width: 850px) {
+        .hero-grid {
+          grid-template-columns: 1fr;
+          gap: 15px;
+        }
+
+        .hero-art {
+          min-height: 260px;
+        }
+
+        .feature-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+
+        .compatibility,
+        .build-layout {
+          grid-template-columns: 1fr;
+          gap: 30px;
+        }
+      }
+
+      @media (max-width: 650px) {
+        .container {
+          width: calc(100% - 34px);
+        }
+
+        .section {
+          padding: 65px 0;
+        }
+
+        .nav {
+          min-height: 62px;
+        }
+
+        .menu-toggle {
+          display: block;
+        }
+
+        .nav-links {
+          position: absolute;
+          top: 62px;
+          right: 0;
+          left: 0;
+          display: none;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 0;
+          padding: 10px 20px 18px;
+          background: white;
+          border-bottom: 1px solid var(--border);
+        }
+
+        .nav-links.open {
+          display: flex;
+        }
+
+        .nav-links a {
+          padding: 10px 4px;
+        }
+
+        .nav-github {
+          margin-top: 5px;
+          text-align: center;
+        }
+
+        .hero {
+          padding: 70px 0 50px;
+        }
+
+        .hero h1 {
+          letter-spacing: -3px;
+        }
+
+        .hero-art {
+          min-height: 210px;
+        }
+
+        .stats {
+          grid-template-columns: repeat(2, 1fr);
+        }
+
+        .stat {
+          padding: 18px 12px;
+          border-bottom: 1px solid var(--border);
+        }
+
+        .stat:first-child {
+          padding-left: 12px;
+        }
+
+        .stat:nth-child(2) {
+          border-right: 0;
+        }
+
+        .stat:nth-child(3),
+        .stat:nth-child(4) {
+          border-bottom: 0;
+        }
+
+        .feature-grid,
+        .showcase-grid,
+        .performance-grid,
+        .import-panel,
+        .links-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .feature {
+          min-height: auto;
+        }
+
+        .import-block + .import-block {
+          border-top: 1px solid var(--border);
+          border-left: 0;
+        }
+
+        .footer-inner {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          animation: none !important;
+          transition: none !important;
+        }
+
+        .reveal {
+          opacity: 1;
+          transform: none;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <header class="topbar">
+      <nav class="nav container">
+        <a class="brand" href="#home">
+          <img src="assets/icon.png" alt="nanoNES" />
+          <span>nanoNES</span>
+        </a>
+
+        <button
+          class="menu-toggle"
+          id="menuToggle"
+          aria-label="Toggle navigation"
+          aria-expanded="false"
+        >
+          ☰
+        </button>
+
+        <div class="nav-links" id="navLinks">
+          <a href="#features">Features</a>
+          <a href="#showcase">Showcase</a>
+          <a href="#performance">Performance</a>
+          <a href="#compatibility">Core</a>
+          <a href="#build">Build</a>
+          <a
+            class="nav-github"
+            href="https://github.com/im-ali-ahmad/nanones"
+            target="_blank"
+            rel="noopener"
+            >GitHub ↗</a
+          >
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" id="home">
+        <div class="container hero-grid">
+          <div class="reveal">
+            <div class="eyebrow">Open source / NES emulator</div>
+
+            <h1>nano<span>NES</span></h1>
+
+            <div class="type-line">
+              <span id="typewriter"></span><span class="cursor"></span>
+            </div>
+
+            <p class="hero-description">
+              A Nintendo Entertainment System emulator written in C and C++.
+              With a standalone core and a desktop frontend.
+            </p>
+
+            <div class="hero-actions">
+              <a
+                class="button button-primary"
+                href="https://github.com/im-ali-ahmad/nanones"
+                target="_blank"
+                rel="noopener"
+                >GitHub ↗</a
+              >
+              <a class="button button-secondary" href="#build"
+                >Build from source ↓</a
+              >
+            </div>
+
+            <p class="hero-note">C23 / C++23 · SDL3 · OpenGL 3.3</p>
+          </div>
+
+          <div class="hero-art reveal">
+            <svg
+              viewBox="0 0 460 390"
+              role="img"
+              aria-label="Pastel retro console illustration"
+            >
+              <defs>
+                <linearGradient id="consoleFill" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#f3f0fa" />
+                  <stop offset="1" stop-color="#e7e3f2" />
+                </linearGradient>
+                <linearGradient id="screenFill" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#e4f0f3" />
+                  <stop offset="1" stop-color="#f0edf8" />
+                </linearGradient>
+              </defs>
+
+              <g
+                class="orbit"
+                fill="none"
+                stroke="#e1dced"
+                stroke-width="1.5"
+                stroke-dasharray="4 8"
+              >
+                <ellipse cx="230" cy="190" rx="205" ry="145" />
+                <ellipse cx="230" cy="190" rx="165" ry="185" />
+              </g>
+
+              <g class="pixel" fill="#c9a5b0">
+                <rect x="65" y="72" width="10" height="10" />
+                <rect x="365" y="90" width="13" height="13" />
+                <rect x="390" y="290" width="9" height="9" />
+                <rect x="80" y="300" width="12" height="12" />
+              </g>
+
+              <g transform="translate(80 100)">
+                <path
+                  d="M35 25 H265 L290 55 V190 L265 220 H35 L10 190 V55 Z"
+                  fill="url(#consoleFill)"
+                  stroke="#b4a9cd"
+                  stroke-width="2"
+                />
+                <path
+                  d="M35 25 H265 L290 55 H10 Z"
+                  fill="#faf9fc"
+                  stroke="#b4a9cd"
+                  stroke-width="2"
+                />
+                <rect
+                  x="40"
+                  y="55"
+                  width="150"
+                  height="115"
+                  fill="url(#screenFill)"
+                  stroke="#b4a9cd"
+                  stroke-width="2"
+                />
+                <rect
+                  x="52"
+                  y="67"
+                  width="126"
+                  height="91"
+                  fill="#fff"
+                  stroke="#d9d3e7"
+                />
+                <path d="M52 135 H178" stroke="#e4dfef" />
+                <path
+                  d="M65 121 L88 98 L105 115 L130 84 L164 121"
+                  fill="none"
+                  stroke="#9bb9c7"
+                  stroke-width="3"
+                />
+                <rect x="211" y="68" width="55" height="8" fill="#d8d1e6" />
+                <rect x="211" y="86" width="55" height="8" fill="#d8d1e6" />
+                <circle cx="223" cy="143" r="10" fill="#c9a5b0" />
+                <circle cx="253" cy="143" r="10" fill="#a69bc7" />
+                <path
+                  d="M58 188 H95 M76 170 V206"
+                  stroke="#a69bc7"
+                  stroke-width="7"
+                />
+                <rect x="211" y="177" width="55" height="8" fill="#c8bedc" />
+                <path
+                  d="M45 220 L25 250 H275 L255 220"
+                  fill="#eeeaf5"
+                  stroke="#b4a9cd"
+                  stroke-width="2"
+                />
+              </g>
+
+              <g fill="#a69bc7">
+                <path d="M345 50 l7 15 15 7 -15 7 -7 15 -7 -15 -15 -7 15 -7z" />
+                <path d="M90 45 l4 9 9 4 -9 4 -4 9 -4 -9 -9 -4 9 -4z" />
+              </g>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <div class="container">
+        <div class="stats reveal">
+          <div class="stat">
+            <strong>170</strong>
+            <span>Tests passed</span>
+          </div>
+          <div class="stat">
+            <strong>8</strong>
+            <span>Mappers</span>
+          </div>
+          <div class="stat">
+            <strong>C23</strong>
+            <span>Core language</span>
+          </div>
+          <div class="stat">
+            <strong>MIT</strong>
+            <span>License</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-heading reveal">
+            <div class="eyebrow">01 / Features</div>
+            <h2>What it includes.</h2>
+          </div>
+
+          <div class="feature-grid">
+            <article class="feature reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24">
+                  <rect x="3" y="4" width="18" height="16" />
+                  <path d="M7 8h10M7 12h6M7 16h10" />
+                </svg>
+              </div>
+              <h3>Cartridges</h3>
+              <p>iNES and NES 2.0 formats.</p>
+            </article>
+
+            <article class="feature reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 3v9l6 4" />
+                </svg>
+              </div>
+              <h3>Regions</h3>
+              <p>NTSC, PAL and Dendy timing.</p>
+            </article>
+
+            <article class="feature reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24">
+                  <path d="M4 5h16v14H4z" />
+                  <path d="M8 9h8M8 13h3M15 13h1" />
+                </svg>
+              </div>
+              <h3>Desktop UI</h3>
+              <p>SDL3, OpenGL and Dear ImGui.</p>
+            </article>
+
+            <article class="feature reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24">
+                  <path d="M4 5h16v14H4z" />
+                  <path d="M8 9h8M8 13h8M8 17h4" />
+                </svg>
+              </div>
+              <h3>Emulation</h3>
+              <p>CPU, PPU, APU, DMA and interrupts.</p>
+            </article>
+
+            <article class="feature reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24">
+                  <path d="M5 4h14v16H5z" />
+                  <path d="M8 8h8M8 12h8M8 16h4" />
+                </svg>
+              </div>
+              <h3>Save states</h3>
+              <p>Save and restore emulator state.</p>
+            </article>
+
+            <article class="feature reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24">
+                  <rect x="3" y="7" width="18" height="12" />
+                  <path d="M8 11v4M6 13h4M15 12h.01M18 14h.01" />
+                </svg>
+              </div>
+              <h3>Input</h3>
+              <p>Keyboard and SDL3 gamepads.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section showcase" id="showcase">
+        <div class="container">
+          <div class="section-heading reveal">
+            <div class="eyebrow">02 / Showcase</div>
+            <h2>Running games.</h2>
+          </div>
+
+          <div class="showcase-grid">
+            <article class="showcase-card reveal">
+              <img
+                src="assets/screenshots/supermario-nanones.png"
+                alt="Super Mario running in nanoNES"
+                loading="lazy"
+              />
+              <div class="showcase-caption">
+                <h3>Super Mario</h3>
+                <p>GAMEPLAY</p>
+                <a
+                  class="video-link"
+                  href="https://github.com/user-attachments/assets/f7fa65b6-eeea-44ad-b83d-dcee0bbae9d1"
+                  target="_blank"
+                  rel="noopener"
+                  >Watch ↗</a
+                >
+              </div>
+            </article>
+
+            <article class="showcase-card reveal">
+              <img
+                src="assets/screenshots/contra-nanones.png"
+                alt="Contra running in nanoNES"
+                loading="lazy"
+              />
+              <div class="showcase-caption">
+                <h3>Contra</h3>
+                <p>GAMEPLAY</p>
+                <a
+                  class="video-link"
+                  href="https://github.com/user-attachments/assets/4e248d48-484a-4766-bd71-85d7ca013fac"
+                  target="_blank"
+                  rel="noopener"
+                  >Watch ↗</a
+                >
+              </div>
+            </article>
+
+            <article class="showcase-card reveal">
+              <img
+                src="assets/screenshots/battleloads-nanones.png"
+                alt="Battletoads Double Dragon running in nanoNES"
+                loading="lazy"
+              />
+              <div class="showcase-caption">
+                <h3>Battletoads Double Dragon</h3>
+                <p>GAMEPLAY</p>
+                <a
+                  class="video-link"
+                  href="https://github.com/user-attachments/assets/1019fdc7-71be-4a9d-8afa-5ede9161b2a5"
+                  target="_blank"
+                  rel="noopener"
+                  >Watch ↗</a
+                >
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="performance">
+        <div class="container">
+          <div class="section-heading reveal">
+            <div class="eyebrow">03 / Performance</div>
+            <h2>Benchmark results.</h2>
+          </div>
+
+          <div class="performance-grid">
+            <article class="performance-card reveal">
+              <span class="label">Core benchmark peak</span>
+              <strong>483.2 FPS</strong>
+              <p>Without rendering.</p>
+            </article>
+
+            <article class="performance-card reveal">
+              <span class="label">Desktop benchmark peak</span>
+              <strong>292.8 FPS</strong>
+              <p>With rendering enabled.</p>
+            </article>
+          </div>
+
+          <p class="performance-note">
+            AMD Ryzen 3 7330U. Results vary by system and workload. These are
+            emulation throughput figures.
+          </p>
+        </div>
+      </section>
+
+      <section class="section" id="compatibility">
+        <div class="container">
+          <div class="section-heading reveal">
+            <div class="eyebrow">04 / Core</div>
+            <h2>Mapper support & tests.</h2>
+          </div>
+
+          <div class="compatibility">
+            <div class="reveal">
+              <h3>Implemented mappers</h3>
+              <div class="compatibility-list">
+                <div class="compatibility-item">NROM <span>Mapper 0</span></div>
+                <div class="compatibility-item">MMC1 <span>Mapper 1</span></div>
+                <div class="compatibility-item">
+                  UNROM / UxROM <span>Mapper 2</span>
+                </div>
+                <div class="compatibility-item">
+                  CNROM <span>Mapper 3</span>
+                </div>
+                <div class="compatibility-item">MMC3 <span>Mapper 4</span></div>
+                <div class="compatibility-item">MMC5 <span>Mapper 5</span></div>
+                <div class="compatibility-item">
+                  AxROM <span>Mapper 7</span>
+                </div>
+                <div class="compatibility-item">
+                  VRC2A <span>Mapper 22</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="test-box reveal">
+              <strong>100%</strong>
+              <h3>Recognized test accuracy</h3>
+              <p>170 passed · 0 failed · 1 unknown</p>
+              <div class="test-details">
+                <span>170 PASSED</span>
+                <span>0 FAILED</span>
+                <span>1 UNKNOWN</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="imports">
+        <div class="container">
+          <div class="section-heading reveal">
+            <div class="eyebrow">05 / ROMs & data</div>
+            <h2>Files and saves.</h2>
+          </div>
+
+          <div class="import-panel reveal">
+            <div class="import-block">
+              <span class="tag">ROM</span>
+              <h3>Open games</h3>
+              <p>Load .nes files using Ctrl + O. Supports iNES and NES 2.0.</p>
+            </div>
+
+            <div class="import-block">
+              <span class="tag">SAVE</span>
+              <h3>Save data</h3>
+              <p>
+                Import and export supported battery-backed data. Save and load
+                states too.
+              </p>
+            </div>
+          </div>
+
+          <div class="platforms reveal">
+            <span class="platform">C23</span>
+            <span class="platform">C++23</span>
+            <span class="platform">SDL3</span>
+            <span class="platform">OPENGL 3.3</span>
+            <span class="platform">CMAKE</span>
+            <span class="platform">LINUX BUILD GUIDE</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section build-section" id="build">
+        <div class="container">
+          <div class="build-layout">
+            <div class="build-info reveal">
+              <div class="eyebrow">06 / Build</div>
+              <h2>From source.</h2>
+              <p>Requires CMake, C23/C++23 compilers, SDL3 and OpenGL 3.3.</p>
+              <p>Example commands for Arch Linux.</p>
+              <p>
+                <a
+                  href="https://github.com/im-ali-ahmad/nanones#building"
+                  target="_blank"
+                  rel="noopener"
+                  >Full build guide ↗</a
+                >
+              </p>
+            </div>
+
+            <div class="terminal reveal">
+              <div class="terminal-head">
+                <span class="terminal-title">ARCH LINUX</span>
+                <button
+                  class="copy-button"
+                  data-copy="sudo pacman -S base-devel cmake git sdl3 mesa&#10;cmake -S nanones-desktop -B build/desktop -DCMAKE_BUILD_TYPE=Release&#10;cmake --build build/desktop --parallel&#10;./build/desktop/bin/nanones"
+                >
+                  COPY
+                </button>
+              </div>
+              <pre><span class="command"># Dependencies</span>
+sudo pacman -S base-devel cmake git sdl3 mesa
+
+<span class="command"># Configure</span>
+cmake -S nanones-desktop -B build/desktop \
+  -DCMAKE_BUILD_TYPE=Release
+
+<span class="command"># Build</span>
+cmake --build build/desktop --parallel
+
+<span class="command"># Run</span>
+./build/desktop/bin/nanones</pre>
+            </div>
+          </div>
+
+          <div
+            class="section-heading reveal"
+            style="margin-top: 65px; margin-bottom: 18px"
+          >
+            <div class="eyebrow">Core API</div>
+            <h2 style="font-size: 25px">C interface.</h2>
+          </div>
+
+          <div class="api-box reveal">
+            <div class="terminal-head">
+              <span class="terminal-title">emulator.c</span>
+              <button
+                class="copy-button"
+                data-copy='#include &lt;emulator.h&gt;&#10;&#10;NesEmulator *emu = NesEmulator_new(48000, on_audio, on_frame);&#10;&#10;const char *error = NULL;&#10;NesEmulator_load_game_file(emu, "game.nes", &amp;error);&#10;&#10;if (!error)&#10;    NesEmulator_clock(emu);'
+              >
+                COPY
+              </button>
+            </div>
+            <pre>
+#include &lt;emulator.h&gt;
+
+NesEmulator *emu = NesEmulator_new(
+    48000, on_audio, on_frame
+);
+
+const char *error = NULL;
+NesEmulator_load_game_file(emu, "game.nes", &error);
+
+if (!error)
+    NesEmulator_clock(emu);</pre
+            >
+          </div>
+
+          <p style="margin-top: 10px; color: var(--muted); font-size: 10px">
+            Full API: nanones-core/emulator.h
+          </p>
+        </div>
+      </section>
+
+      <section class="section" id="resources">
+        <div class="container">
+          <div class="section-heading reveal">
+            <div class="eyebrow">07 / Links</div>
+            <h2>Project resources.</h2>
+          </div>
+
+          <div class="links-grid reveal">
+            <a
+              class="resource-link"
+              href="https://github.com/im-ali-ahmad/nanones"
+              target="_blank"
+              rel="noopener"
+            >
+              <strong>Repository ↗</strong>
+              <span>SOURCE CODE</span>
+            </a>
+
+            <a
+              class="resource-link"
+              href="https://github.com/im-ali-ahmad/nanones/blob/main/LICENSE"
+              target="_blank"
+              rel="noopener"
+            >
+              <strong>MIT License ↗</strong>
+              <span>LICENSE</span>
+            </a>
+
+            <a
+              class="resource-link"
+              href="https://github.com/im-ali-ahmad"
+              target="_blank"
+              rel="noopener"
+            >
+              <strong>Developer ↗</strong>
+              <span>ALI AHMAD</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div>
+          <a class="brand" href="#home">
+            <img src="assets/icon.png" alt="" />
+            <span>nanoNES</span>
+          </a>
+          <p style="margin-top: 8px">
+            © <span id="year"></span> Ali Ahmad · MIT License
+          </p>
+        </div>
+
+        <div class="footer-links">
+          <a
+            href="https://github.com/im-ali-ahmad/nanones"
+            target="_blank"
+            rel="noopener"
+            >GitHub ↗</a
+          >
+          <a
+            href="https://github.com/im-ali-ahmad/nanones/issues"
+            target="_blank"
+            rel="noopener"
+            >Issues ↗</a
+          >
+          <a href="#home">Top ↑</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const menuToggle = document.getElementById("menuToggle");
+      const navLinks = document.getElementById("navLinks");
+
+      menuToggle.addEventListener("click", () => {
+        const open = navLinks.classList.toggle("open");
+        menuToggle.textContent = open ? "×" : "☰";
+        menuToggle.setAttribute("aria-expanded", String(open));
+      });
+
+      navLinks.querySelectorAll("a").forEach((link) => {
+        link.addEventListener("click", () => {
+          navLinks.classList.remove("open");
+          menuToggle.textContent = "☰";
+          menuToggle.setAttribute("aria-expanded", "false");
+        });
+      });
+
+      const phrases = [
+        "Nintendo Entertainment System emulator.",
+        "Written in C and C++.",
+        "SDL3 · OpenGL · Dear ImGui.",
+        "A project in progress.",
+      ];
+
+      const typewriter = document.getElementById("typewriter");
+      let phraseIndex = 0;
+      let characterIndex = 0;
+      let deleting = false;
+
+      function type() {
+        const phrase = phrases[phraseIndex];
+
+        characterIndex += deleting ? -1 : 1;
+        typewriter.textContent = phrase.slice(0, characterIndex);
+
+        let delay = deleting ? 25 : 48;
+
+        if (!deleting && characterIndex === phrase.length) {
+          deleting = true;
+          delay = 1700;
+        } else if (deleting && characterIndex === 0) {
+          deleting = false;
+          phraseIndex = (phraseIndex + 1) % phrases.length;
+          delay = 350;
+        }
+
+        setTimeout(type, delay);
+      }
+
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        type();
+      } else {
+        typewriter.textContent = phrases[0];
+        document.querySelector(".cursor").style.display = "none";
+      }
+
+      const revealObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("visible");
+              revealObserver.unobserve(entry.target);
+            }
+          });
+        },
+        {
+          threshold: 0.12,
+        },
+      );
+
+      document.querySelectorAll(".reveal").forEach((element) => {
+        revealObserver.observe(element);
+      });
+
+      const sections = document.querySelectorAll("main section[id]");
+      const navItems = document.querySelectorAll(".nav-links a[href^='#']");
+
+      const sectionObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              navItems.forEach((link) => {
+                link.classList.toggle(
+                  "active",
+                  link.getAttribute("href") === `#${entry.target.id}`,
+                );
+              });
+            }
+          });
+        },
+        {
+          rootMargin: "-25% 0px -65% 0px",
+        },
+      );
+
+      sections.forEach((section) => sectionObserver.observe(section));
+
+      document.querySelectorAll("[data-copy]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const text = button.dataset.copy
+            .replaceAll("&lt;", "<")
+            .replaceAll("&gt;", ">")
+            .replaceAll("&amp;", "&")
+            .replaceAll("&quot;", '"')
+            .replaceAll("&#10;", "\n");
+
+          try {
+            await navigator.clipboard.writeText(text);
+            button.textContent = "COPIED";
+          } catch {
+            button.textContent = "FAILED";
+          }
+
+          setTimeout(() => {
+            button.textContent = "COPY";
+          }, 1500);
+        });
+      });
+
+      document.getElementById("year").textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>
