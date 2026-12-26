@@ -1,6 +1,7 @@
 #ifndef MMC5_CPP
 #define MMC5_CPP
 
+#include "../../serializer.h"
 #include "base_mapper.hpp"
 
 #include <cstring>
@@ -41,8 +42,8 @@ class MMC5 : public Mapper {
   bool in_split        = false;
   u8   vram[2048]      = {0};
 
-  size_t prg_rom_banks;
-  size_t chr_rom_banks;
+  size prg_rom_banks;
+  size chr_rom_banks;
 
   bool prg_ram_writable() const {
     return (prg_ram_prot[0] & 0x03) == 0x02 && (prg_ram_prot[1] & 0x03) == 0x01;
@@ -600,8 +601,161 @@ public:
     }
   }
 
-  void get_save_data(u8 **data, size *qty) override {}
+  void get_save_data(u8 **data, size *qty) override {
+    if (!data || !qty)
+      return;
 
-  bool load_save_data(u8 *data, size qty) override { return false; }
+    *data = nullptr;
+    *qty  = 0;
+
+    Serial counter = serial_counter();
+    serialize(counter);
+
+    if (!counter.ok)
+      return;
+
+    u8 *buffer = (u8 *)malloc(counter.pos);
+
+    if (!buffer)
+      return;
+
+    Serial writer = serial_writer(buffer, counter.pos);
+    serialize(writer);
+
+    if (!serial_finish(&writer)) {
+      free(buffer);
+      return;
+    }
+
+    *data = buffer;
+    *qty  = writer.pos;
+  }
+
+  bool load_save_data(u8 *data, size qty) override {
+    if (!data)
+      return false;
+
+    Serial check = serial_reader(SERIAL_CHECK, data, qty);
+    serialize(check);
+
+    if (!serial_finish(&check))
+      return false;
+
+    Serial loader = serial_reader(SERIAL_LOAD, data, qty);
+    serialize(loader);
+
+    if (!serial_finish(&loader))
+      return false;
+
+    return true;
+  }
+
+private:
+  void serialize(Serial &s) {
+    serial_uint(&s, submapper, 1);
+
+    serial_uint(&s, prg_mode, 1);
+    serial_uint(&s, chr_mode, 1);
+
+    for (size i = 0; i < 2; ++i)
+      serial_uint(&s, prg_ram_prot[i], 1);
+
+    serial_uint(&s, exram_mode, 1);
+    serial_uint(&s, nt_mapping, 1);
+    serial_uint(&s, fill_tile, 1);
+    serial_uint(&s, fill_attr, 1);
+
+    for (size i = 0; i < 5; ++i)
+      serial_uint(&s, prg_regs[i], 1);
+
+    for (size i = 0; i < 12; ++i)
+      serial_uint(&s, chr_regs[i], 2);
+
+    serial_uint(&s, chr_upper, 1);
+
+    u8 chr_b = serial_uint(&s, last_chr_b, 1);
+
+    for (size i = 0; i < sizeof(exram); ++i)
+      serial_uint(&s, exram[i], 1);
+
+    serial_uint(&s, mul_a, 1);
+    serial_uint(&s, mul_b, 1);
+
+    serial_uint(&s, irq_target, 1);
+
+    u8 enabled = serial_uint(&s, irq_enabled, 1);
+    u8 pending = serial_uint(&s, irq_pending, 1);
+    u8 frame   = serial_uint(&s, in_frame, 1);
+
+    serial_uint(&s, scanline_count, 1);
+    serial_uint(&s, last_ppu_addr, 2);
+    serial_uint(&s, nt_match_count, 1);
+    serial_uint(&s, idle_ticks, 1);
+
+    u8 sprite_size = serial_uint(&s, is_8x16, 1);
+    u8 render      = serial_uint(&s, rendering, 1);
+
+    serial_uint(&s, ppu_fetch_count, 2);
+    serial_uint(&s, ex_attr_latch, 1);
+
+    serial_uint(&s, split_mode, 1);
+    serial_uint(&s, split_scroll, 1);
+    serial_uint(&s, split_bank, 1);
+    serial_uint(&s, split_tile_x, 1);
+    serial_uint(&s, split_y, 1);
+
+    u8 split = serial_uint(&s, in_split, 1);
+
+    for (size i = 0; i < sizeof(vram); ++i)
+      serial_uint(&s, vram[i], 1);
+
+    u64 prg_banks = serial_uint(&s, prg_rom_banks, 8);
+    u64 chr_banks = serial_uint(&s, chr_rom_banks, 8);
+
+    size expected_prg_banks =
+      cart->prg.rom.qty > 0 ? cart->prg.rom.qty / 0x2000 : 1;
+
+    size expected_chr_banks =
+      cart->chr.rom.qty > 0 ? cart->chr.rom.qty / 0x0400 : 1;
+
+    serial_require(&s, prg_mode <= 3);
+    serial_require(&s, chr_mode <= 3);
+    serial_require(&s, exram_mode <= 3);
+    serial_require(&s, chr_upper <= 3);
+
+    serial_require(&s, chr_b <= 1);
+    serial_require(&s, enabled <= 1);
+    serial_require(&s, pending <= 1);
+    serial_require(&s, frame <= 1);
+    serial_require(&s, sprite_size <= 1);
+    serial_require(&s, render <= 1);
+    serial_require(&s, split <= 1);
+
+    serial_require(&s, nt_match_count <= 2);
+    serial_require(&s, idle_ticks <= 3);
+    serial_require(&s, ppu_fetch_count < 168);
+
+    serial_require(
+      &s,
+      last_ppu_addr == 0xFFFF ||
+        (last_ppu_addr >= 0x2000 && last_ppu_addr <= 0x2FFF)
+    );
+
+    serial_require(&s, prg_banks == expected_prg_banks);
+    serial_require(&s, chr_banks == expected_chr_banks);
+
+    if (serial_commit(&s)) {
+      last_chr_b  = chr_b != 0;
+      irq_enabled = enabled != 0;
+      irq_pending = pending != 0;
+      in_frame    = frame != 0;
+      is_8x16     = sprite_size != 0;
+      rendering   = render != 0;
+      in_split    = split != 0;
+
+      prg_rom_banks = prg_banks;
+      chr_rom_banks = chr_banks;
+    }
+  }
 };
 #endif

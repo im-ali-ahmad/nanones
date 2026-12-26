@@ -1,15 +1,16 @@
 #ifndef VRC2A_CPP
 #define VRC2A_CPP
 
+#include "../../serializer.h"
 #include "base_mapper.hpp"
 
 class VRC2A : public Mapper {
-  size_t prg_banks;
-  size_t chr_banks;
-  u8     submapper;
-  u8     prg_bank[2] = {0, 1};
-  u16    chr_bank[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-  u8     latch_bit   = 0;
+  size prg_banks;
+  size chr_banks;
+  u8   submapper;
+  u8   prg_bank[2] = {0, 1};
+  u16  chr_bank[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+  u8   latch_bit   = 0;
 
 public:
   VRC2A(NesCartridge *cartridge, u8 submapper = 0)
@@ -157,9 +158,83 @@ public:
   void latch(u8 val) override {}
   void cpu_step() override {}
 
-  void get_save_data(u8 **data, size *qty) override {}
+private:
+  void serialize(Serial &s) {
+    u64 saved_prg_banks = prg_banks;
+    u64 saved_chr_banks = chr_banks;
+    u8  saved_submapper = submapper;
 
-  bool load_save_data(u8 *data, size qty) override { return false; }
+    serial_uint(&s, saved_prg_banks, 8);
+    serial_uint(&s, saved_chr_banks, 8);
+    serial_uint(&s, saved_submapper, 1);
+
+    serial_require(&s, saved_prg_banks == prg_banks);
+    serial_require(&s, saved_chr_banks == chr_banks);
+    serial_require(&s, saved_submapper == submapper);
+
+    for (u8 &bank : prg_bank) {
+      serial_uint(&s, bank, 1);
+      serial_require(&s, bank <= 0x1F);
+    }
+
+    for (u16 &bank : chr_bank) {
+      serial_uint(&s, bank, 2);
+      serial_require(&s, bank <= 0x01FF);
+    }
+
+    serial_uint(&s, latch_bit, 1);
+    serial_require(&s, latch_bit <= 1);
+
+    if (serial_commit(&s)) {
+      change_mirror(cart->mirror);
+    }
+  }
+
+  void get_save_data(u8 **data, size *qty) override {
+    if (!data || !qty)
+      return;
+
+    *data = nullptr;
+    *qty  = 0;
+
+    Serial counter = serial_counter();
+    serialize(counter);
+
+    if (!counter.ok)
+      return;
+
+    u8 *buffer = (u8 *)malloc(counter.pos);
+
+    if (!buffer)
+      return;
+
+    Serial writer = serial_writer(buffer, counter.pos);
+    serialize(writer);
+
+    if (!serial_finish(&writer)) {
+      free(buffer);
+      return;
+    }
+
+    *data = buffer;
+    *qty  = writer.pos;
+  }
+
+  bool load_save_data(u8 *data, size qty) override {
+    if (!data)
+      return false;
+
+    Serial check = serial_reader(SERIAL_CHECK, data, qty);
+    serialize(check);
+
+    if (!serial_finish(&check))
+      return false;
+
+    Serial loader = serial_reader(SERIAL_LOAD, data, qty);
+    serialize(loader);
+
+    return serial_finish(&loader);
+  }
 };
 
 #endif

@@ -58,13 +58,13 @@ Measured on an AMD Ryzen 3 7330U laptop.
 |   HEX   | Number | Save Support |
 | :-----: | :----: | :----------: |
 | `0x000` |   0    |     YES      |
-| `0x001` |   1    |      NO      |
-| `0x002` |   2    |      NO      |
-| `0x003` |   3    |      NO      |
-| `0x004` |   4    |      NO      |
-| `0x005` |   5    |      NO      |
+| `0x001` |   1    |     YES      |
+| `0x002` |   2    |     YES      |
+| `0x003` |   3    |     YES      |
+| `0x004` |   4    |     YES      |
+| `0x005` |   5    |     YES      |
 | `0x007` |   7    |     YES      |
-| `0x016` |   22   |      NO      |
+| `0x016` |   22   |     YES      |
 
 ## Screenshots
 

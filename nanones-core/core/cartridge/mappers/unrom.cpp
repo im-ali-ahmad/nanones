@@ -1,12 +1,13 @@
 #ifndef UNROM_CPP
 #define UNROM_CPP
 
+#include "../../serializer.h"
 #include "base_mapper.hpp"
 
 class UNROM : public Mapper {
-  size_t prg_bank_count;
-  u8     bank_select;
-  bool   bus_conflicts;
+  size prg_bank_count;
+  u8   bank_select;
+  bool bus_conflicts;
 
 public:
   UNROM(NesCartridge *cartridge, u8 submapper)
@@ -130,9 +131,68 @@ private:
     }
   }
 
-  void get_save_data(u8 **data, size *qty) override {}
+  void serialize(Serial &s) {
+    u64 saved_prg_bank_count = prg_bank_count;
+    u8  saved_bank_select    = bank_select;
+    u8  saved_bus_conflicts  = bus_conflicts;
 
-  bool load_save_data(u8 *data, size qty) override { return false; }
+    serial_uint(&s, saved_prg_bank_count, 8);
+    serial_uint(&s, saved_bank_select, 1);
+    serial_uint(&s, saved_bus_conflicts, 1);
+
+    serial_require(&s, saved_prg_bank_count == prg_bank_count);
+    serial_require(&s, saved_bus_conflicts == (u8)bus_conflicts);
+
+    if (serial_commit(&s)) {
+      bank_select = saved_bank_select;
+    }
+  }
+
+  void get_save_data(u8 **data, size *qty) override {
+    if (!data || !qty)
+      return;
+
+    *data = nullptr;
+    *qty  = 0;
+
+    Serial counter = serial_counter();
+    serialize(counter);
+
+    if (!counter.ok)
+      return;
+
+    u8 *buffer = (u8 *)malloc(counter.pos);
+
+    if (!buffer)
+      return;
+
+    Serial writer = serial_writer(buffer, counter.pos);
+    serialize(writer);
+
+    if (!serial_finish(&writer)) {
+      free(buffer);
+      return;
+    }
+
+    *data = buffer;
+    *qty  = writer.pos;
+  }
+
+  bool load_save_data(u8 *data, size qty) override {
+    if (!data)
+      return false;
+
+    Serial check = serial_reader(SERIAL_CHECK, data, qty);
+    serialize(check);
+
+    if (!serial_finish(&check))
+      return false;
+
+    Serial loader = serial_reader(SERIAL_LOAD, data, qty);
+    serialize(loader);
+
+    return serial_finish(&loader);
+  }
 };
 
 #endif

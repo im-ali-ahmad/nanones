@@ -1,6 +1,7 @@
 #ifndef MMC3_CPP
 #define MMC3_CPP
 
+#include "../../serializer.h"
 #include "base_mapper.hpp"
 
 class MMC3 : public Mapper {
@@ -26,9 +27,9 @@ class MMC3 : public Mapper {
   bool a12_high       = false;
   u8   a12_low_cycles = 0;
 
-  size_t prg_bank_count;
-  size_t chr_bank_count;
-  size_t chr_memory_size;
+  size prg_bank_count;
+  size chr_bank_count;
+  size chr_memory_size;
 
   bool chr_is_ram;
   bool mmc6;
@@ -322,9 +323,130 @@ public:
       ++a12_low_cycles;
   }
 
-  void get_save_data(u8 **data, size *qty) override {}
+  void get_save_data(u8 **data, size *qty) override {
+    if (!data || !qty)
+      return;
 
-  bool load_save_data(u8 *data, size qty) override { return false; }
+    *data = nullptr;
+    *qty  = 0;
+
+    Serial counter = serial_counter();
+    serialize(counter);
+
+    if (!counter.ok)
+      return;
+
+    u8 *buffer = (u8 *)malloc(counter.pos);
+
+    if (!buffer)
+      return;
+
+    Serial writer = serial_writer(buffer, counter.pos);
+    serialize(writer);
+
+    if (!serial_finish(&writer)) {
+      free(buffer);
+      return;
+    }
+
+    *data = buffer;
+    *qty  = writer.pos;
+  }
+
+  bool load_save_data(u8 *data, size qty) override {
+    if (!data)
+      return false;
+
+    Serial check = serial_reader(SERIAL_CHECK, data, qty);
+    serialize(check);
+
+    if (!serial_finish(&check))
+      return false;
+
+    Serial loader = serial_reader(SERIAL_LOAD, data, qty);
+    serialize(loader);
+
+    if (!serial_finish(&loader))
+      return false;
+
+    update_mirroring();
+    return true;
+  }
+
+private:
+  void serialize(Serial &s) {
+    serial_uint(&s, bank_select, 1);
+
+    for (size i = 0; i < 8; ++i)
+      serial_uint(&s, bank_registers[i], 1);
+
+    serial_uint(&s, mirroring, 1);
+    serial_uint(&s, ram_protect, 1);
+
+    serial_uint(&s, irq_latch, 1);
+    serial_uint(&s, irq_counter, 1);
+
+    u8 reload  = serial_uint(&s, irq_reload, 1);
+    u8 enabled = serial_uint(&s, irq_enabled, 1);
+    u8 pending = serial_uint(&s, irq_pending, 1);
+
+    u8 high       = serial_uint(&s, a12_high, 1);
+    u8 low_cycles = serial_uint(&s, a12_low_cycles, 1);
+
+    u64 prg_count = serial_uint(&s, prg_bank_count, 8);
+    u64 chr_count = serial_uint(&s, chr_bank_count, 8);
+    u64 chr_size  = serial_uint(&s, chr_memory_size, 8);
+
+    u8 chr_ram = serial_uint(&s, chr_is_ram, 1);
+    u8 is_mmc6 = serial_uint(&s, mmc6, 1);
+
+    for (size i = 0; i < MMC6_RAM_SIZE; ++i)
+      serial_uint(&s, mmc6_ram[i], 1);
+
+    size expected_prg_count =
+      (cart->prg.rom.qty + PRG_BANK_SIZE - 1) / PRG_BANK_SIZE;
+
+    size expected_chr_size = (cart->chr.rom.content && cart->chr.rom.qty)
+                               ? cart->chr.rom.qty
+                               : cart->chr.ram.qty + cart->chr.nvram.qty;
+
+    size expected_chr_count =
+      (expected_chr_size + CHR_BANK_SIZE - 1) / CHR_BANK_SIZE;
+
+    if (!expected_prg_count)
+      expected_prg_count = 1;
+
+    if (!expected_chr_count)
+      expected_chr_count = 1;
+
+    serial_require(&s, prg_count == expected_prg_count);
+    serial_require(&s, chr_count == expected_chr_count);
+    serial_require(&s, chr_size == expected_chr_size);
+
+    serial_require(
+      &s, chr_ram == !(cart->chr.rom.content && cart->chr.rom.qty)
+    );
+
+    serial_require(&s, is_mmc6 == mmc6);
+    serial_require(&s, mirroring <= 1);
+    serial_require(&s, low_cycles <= IRQ_A12_FILTER);
+
+    if (serial_commit(&s)) {
+      irq_reload  = reload != 0;
+      irq_enabled = enabled != 0;
+      irq_pending = pending != 0;
+
+      a12_high       = high != 0;
+      a12_low_cycles = low_cycles;
+
+      prg_bank_count  = prg_count;
+      chr_bank_count  = chr_count;
+      chr_memory_size = chr_size;
+
+      chr_is_ram = chr_ram != 0;
+      mmc6       = is_mmc6 != 0;
+    }
+  }
 };
 
 #endif
