@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <string>
 
-#define NANONES_DESKTOP_VERSION "26.12.27-1"
+#define NANONES_DESKTOP_VERSION "26.12.27-2"
 
 class Application {
 public:

@@ -299,7 +299,12 @@ void Application::render_ui() {
   ImGui::SameLine(105.0f);
   status_dot(loaded && !paused);
   ImGui::SameLine();
-  ImGui::TextUnformatted(!loaded ? "No ROM" : paused ? "Paused" : "Running");
+  ImGui::TextUnformatted(
+    !loaded             ? "No ROM"
+    : runtime_.jammed() ? "Jammed"
+    : paused            ? "Paused"
+                        : "Running"
+  );
 
   ImGui::TextDisabled("Speed");
   ImGui::SameLine(105.0f);

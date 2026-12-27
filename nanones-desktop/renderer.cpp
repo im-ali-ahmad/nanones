@@ -234,7 +234,7 @@ void Renderer::render(bool crt, bool smooth) {
     return;
   }
 
-  const int desired_w = crt ? std::max(EmulatorRuntime::Width, target_width_)
+  const u16 desired_w = crt ? std::max(EmulatorRuntime::Width, target_width_)
                             : EmulatorRuntime::Width;
   const int desired_h = crt ? std::max(EmulatorRuntime::Height, target_height_)
                             : EmulatorRuntime::Height;

@@ -9,15 +9,16 @@
 class AudioOutput {
 public:
   static constexpr size_t Capacity = 1u << 16;
-  bool                    initialize();
-  void                    shutdown();
-  void                    push(float sample);
-  void                    pump();
-  void                    set_enabled(bool enabled);
-  void                    set_muted(bool muted);
-  void                    set_volume(float volume);
-  bool                    enabled() const;
-  void                    flush();
+
+  bool initialize();
+  void shutdown();
+  void push(float sample);
+  void pump();
+  void set_enabled(bool enabled);
+  void set_muted(bool muted);
+  void set_volume(float volume);
+  bool enabled() const;
+  void flush();
 
 private:
   SDL_AudioStream      *stream_ = nullptr;

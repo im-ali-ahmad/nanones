@@ -9,11 +9,11 @@
 #include <fstream>
 #include <openssl/sha.h>
 
-void sha256_hex(const uint8_t *data, size_t qty, char sha[65]) {
-  uint8_t hash[SHA256_DIGEST_LENGTH];
+void sha256_hex(const u8 *data, size qty, char sha[65]) {
+  u8 hash[SHA256_DIGEST_LENGTH];
   SHA256(data, qty, hash);
 
-  for (size_t i = 0; i < SHA256_DIGEST_LENGTH; i++) {
+  for (size i = 0; i < SHA256_DIGEST_LENGTH; i++) {
     std::snprintf(sha + (i * 2), 3, "%02x", hash[i]);
   }
   sha[64] = '\0';
@@ -63,7 +63,7 @@ bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
     error = "The ROM file is empty.";
     return false;
   }
-  std::vector<uint8_t> rom_bytes(static_cast<size_t>(rom_size));
+  std::vector<u8> rom_bytes(static_cast<size>(rom_size));
   rom_file.seekg(0);
   rom_file.read(reinterpret_cast<char *>(rom_bytes.data()), rom_size);
   if (!rom_file) {
@@ -264,7 +264,7 @@ bool EmulatorRuntime::load_state(const char *path) {
     return false;
   }
 
-  std::vector<uint8_t> data(static_cast<size_t>(length));
+  std::vector<u8> data(static_cast<size>(length));
   file.seekg(0);
   file.read(reinterpret_cast<char *>(data.data()), length);
   if (!file) {
@@ -278,15 +278,15 @@ bool EmulatorRuntime::load_state(const char *path) {
   return success;
 }
 
-void EmulatorRuntime::copy_frame(uint32_t *destination) {
+void EmulatorRuntime::copy_frame(u32 *destination) {
   if (!destination) {
     return;
   }
   std::lock_guard<std::mutex> lock(frame_mutex_);
-  std::memcpy(destination, frame_.data(), PixelCount * sizeof(uint32_t));
+  std::memcpy(destination, frame_.data(), PixelCount * sizeof(u32));
 }
 
-uint64_t EmulatorRuntime::frame_count() const {
+u64 EmulatorRuntime::frame_count() const {
   return frame_count_.load(std::memory_order_relaxed);
 }
 
@@ -294,7 +294,7 @@ double EmulatorRuntime::frame_rate() const {
   return emulator_ ? emulator_->FRAME_RATE : 0.0;
 }
 
-int EmulatorRuntime::mapper() const {
+u16 EmulatorRuntime::mapper() const {
   if (!emulator_ || !loaded()) {
     return -1;
   }
@@ -350,7 +350,7 @@ void EmulatorRuntime::on_audio(f64 sample) {
 void EmulatorRuntime::on_frame(framebuffer buffer) {
   if (buffer) {
     std::lock_guard<std::mutex> lock(frame_mutex_);
-    std::memcpy(frame_.data(), buffer, PixelCount * sizeof(uint32_t));
+    std::memcpy(frame_.data(), buffer, PixelCount * sizeof(u32));
   }
   frame_count_.fetch_add(1, std::memory_order_relaxed);
   pace_frame();
@@ -367,7 +367,7 @@ void EmulatorRuntime::worker() {
       std::lock_guard<std::mutex> lock(core_mutex_);
       NesEmulator_clock(emulator_);
       if (NesEmulator_is_jammed(emulator_)) {
-        paused_.store(true, std::memory_order_release);
+        jammed_.store(true, std::memory_order_release);
       }
     }
   }
@@ -378,16 +378,16 @@ void EmulatorRuntime::pace_frame() {
     return;
   }
 
-  const int64_t period = frame_period_ns_.load(std::memory_order_relaxed);
+  const i64 period = frame_period_ns_.load(std::memory_order_relaxed);
   if (period <= 0) {
     return;
   }
 
-  using clock       = std::chrono::steady_clock;
-  const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                        clock::now().time_since_epoch()
+  using clock   = std::chrono::steady_clock;
+  const i64 now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    clock::now().time_since_epoch()
   )
-                        .count();
+                    .count();
 
   if (next_deadline_ns_ == 0) {
     next_deadline_ns_ = now + period;
@@ -402,12 +402,11 @@ void EmulatorRuntime::pace_frame() {
   while (running_.load(std::memory_order_relaxed) &&
          !paused_.load(std::memory_order_relaxed) &&
          !max_mode_.load(std::memory_order_relaxed)) {
-    const int64_t current =
-      std::chrono::duration_cast<std::chrono::nanoseconds>(
-        clock::now().time_since_epoch()
-      )
-        .count();
-    const int64_t remaining = next_deadline_ns_ - current;
+    const i64 current   = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            clock::now().time_since_epoch()
+    )
+                            .count();
+    const i64 remaining = next_deadline_ns_ - current;
     if (remaining <= 0) {
       break;
     }
@@ -431,6 +430,6 @@ void EmulatorRuntime::update_period() {
     return;
   }
   frame_period_ns_.store(
-    static_cast<int64_t>(1000000000.0 / rate), std::memory_order_relaxed
+    static_cast<i64>(1000000000.0 / rate), std::memory_order_relaxed
   );
 }
