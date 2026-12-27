@@ -81,9 +81,8 @@ void status_dot(bool active) {
   const ImVec4 color = active ? ImVec4(0.25f, 0.85f, 0.48f, 1.0f)
                               : ImVec4(0.55f, 0.57f, 0.62f, 1.0f);
 
-  ImGui::TextColored(color, "%s", active ? "●" : "●");
+  ImGui::TextColored(color, "%s", "●");
 }
-
 }
 
 void Application::render_ui() {

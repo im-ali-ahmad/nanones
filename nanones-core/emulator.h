@@ -7,7 +7,7 @@ extern "C" {
 
 #include "core/types.h"
 
-#define NANONES_CORE_VERSION "26.12.25-5"
+#define NANONES_CORE_VERSION "26.12.27-1"
 
 typedef void OnFrameReady(framebuffer buffer);
 typedef void OnAudioReady(f64 sample);
@@ -17,7 +17,7 @@ typedef struct NesROM {
   size qty;
 } NesROM;
 
-typedef enum NesButton {
+typedef enum NesButton : u8 {
   BTN_A      = 0x01,
   BTN_B      = 0x02,
   BTN_SELECT = 0x04,

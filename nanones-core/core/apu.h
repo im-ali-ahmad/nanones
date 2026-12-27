@@ -3,12 +3,12 @@
 
 #include "types.h"
 
-typedef enum {
+typedef enum : u8 {
   NES_APU_FRAME_4_STEP,
   NES_APU_FRAME_5_STEP
 } private_NesAPU_FrameMode;
 
-typedef enum {
+typedef enum : u8 {
   NES_APU_FRAME_QUARTER = 1 << 0,
   NES_APU_FRAME_HALF    = 1 << 1,
   NES_APU_FRAME_IRQ     = 1 << 2
@@ -33,27 +33,27 @@ typedef struct {
   u8   volume;
   u8   divider;
   u8   decay;
-  bool start ;
-  bool loop ;
-  bool constant_volume ;
+  bool start;
+  bool loop;
+  bool constant_volume;
 } private_NesAPU_Envelope;
 
 typedef struct {
   u8   period;
   u8   divider;
   u8   shift;
-  bool enabled ;
-  bool negate ;
-  bool reload ;
+  bool enabled;
+  bool negate;
+  bool reload;
 } private_NesAPU_Sweep;
 
 typedef struct {
   u8   value;
   u8   reload_value;
   u8   previous_value;
-  bool halt ;
-  bool new_halt ;
-  bool reload_pending ;
+  bool halt;
+  bool new_halt;
+  bool reload_pending;
 } private_NesAPU_LengthCounter;
 
 typedef struct {
@@ -64,7 +64,7 @@ typedef struct {
   private_NesAPU_LengthCounter length;
   private_NesAPU_Envelope      envelope;
   private_NesAPU_Sweep         sweep;
-  bool                         enabled ;
+  bool                         enabled;
 } private_NesAPU_Pulse;
 
 typedef struct {
@@ -74,9 +74,9 @@ typedef struct {
   u16                          timer_period;
   u16                          timer_counter;
   private_NesAPU_LengthCounter length;
-  bool                         enabled ;
-  bool                         control ;
-  bool                         reload_flag ;
+  bool                         enabled;
+  bool                         control;
+  bool                         reload_flag;
 } private_NesAPU_Triangle;
 
 typedef struct {
@@ -85,8 +85,8 @@ typedef struct {
   u16                          shift_register;
   private_NesAPU_LengthCounter length;
   private_NesAPU_Envelope      envelope;
-  bool                         enabled ;
-  bool                         mode ;
+  bool                         enabled;
+  bool                         mode;
 } private_NesAPU_Noise;
 
 typedef struct {
@@ -104,24 +104,24 @@ typedef struct {
   u16  dma_addr;
   u8   dma_val;
   u8   dma_delay;
-  bool sample_buffer_empty ;
-  bool silence ;
-  bool enabled ;
-  bool irq_enabled ;
-  bool loop ;
-  bool irq_pending ;
-  bool dma_pending ;
-  bool dma_active ;
-  bool dma_ready ;
+  bool sample_buffer_empty;
+  bool silence;
+  bool enabled;
+  bool irq_enabled;
+  bool loop;
+  bool irq_pending;
+  bool dma_pending;
+  bool dma_active;
+  bool dma_ready;
 } private_NesAPU_DMC;
 
 typedef struct {
-  private_NesAPU_FrameMode mode;
   u32                      cycle;
   u8                       reset_delay;
-  bool                     irq_inhibit ;
-  bool                     irq_pending ;
-  bool                     reset_pending ;
+  private_NesAPU_FrameMode mode;
+  bool                     irq_inhibit;
+  bool                     irq_pending;
+  bool                     reset_pending;
 } private_NesAPU_FrameCounter;
 
 typedef struct {
@@ -148,8 +148,8 @@ typedef struct NesAPU {
   f64                         audio_output;
   NesRegion                   region;
   u8                          last_4017;
-  bool                        even_cycle ;
-  bool                        apu_enabled ;
+  bool                        even_cycle;
+  bool                        apu_enabled;
 } NesAPU;
 
 NesAPU *NesAPU_new(GlobalMemory *memory);

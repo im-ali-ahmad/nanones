@@ -156,8 +156,8 @@ bool EmulatorRuntime::max_mode() const {
   return max_mode_.load(std::memory_order_acquire);
 }
 
-void EmulatorRuntime::set_speed(float value) {
-  speed_.store(std::clamp(value, 0.5f, 4.0f), std::memory_order_release);
+void EmulatorRuntime::set_speed(float speed) {
+  speed_.store(std::clamp(speed, 0.5f, 4.0f), std::memory_order_release);
   next_deadline_ns_ = 0;
   update_period();
   if (emulator_ && loaded()) {

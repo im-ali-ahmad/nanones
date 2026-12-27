@@ -26,8 +26,8 @@ typedef struct GlobalMemory GlobalMemory;
 typedef void (*ReadMemory)(GlobalMemory *memory, u16 addr, u8 *val);
 typedef void (*WriteMemory)(GlobalMemory *memory, u16 addr, const u8 val);
 
-typedef enum NesRegion { NTSC, PAL, DENDY } NesRegion;
-typedef enum NesMirroring {
+typedef enum NesRegion : u8 { NTSC, PAL, DENDY } NesRegion;
+typedef enum NesMirroring : u8 {
   HORIZONTAL,
   VERTICAL,
   FOURSCREEN,

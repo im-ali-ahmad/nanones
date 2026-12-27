@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-enum ColorFilter {
+enum ColorFilter : u8 {
   NORMAL_COLOR,
   RED_ONLY_COLOR,
   GREEN_ONLY_COLOR,

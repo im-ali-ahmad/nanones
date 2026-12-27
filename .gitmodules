@@ -1,0 +1,3 @@
+[submodule "AccuracyCoin"]
+	path = AccuracyCoin
+	url = https://github.com/100thCoin/AccuracyCoin.git
