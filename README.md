@@ -45,13 +45,9 @@ Measured on an AMD Ryzen 3 7330U laptop.
 
 | Result                                     | Quantity |
 | :----------------------------------------- | -------: |
-| <span style="color:#9ccfd8">PASSED</span>  |      170 |
-| <span style="color:#eb6f92">FAILED</span>  |        0 |
-| <span style="color:#f6c177">UNKNOWN</span> |        1 |
-
-**Recognized test accuracy: 100.00%**
-
-<sub>Based on recognized results from the diagnostic ROMs in <a href="assets/test-roms/">assets/test-roms/</a>. Unknown results are excluded.</sub>
+| <span style="color:#9ccfd8">PASSED</span>  |      278 |
+| <span style="color:#eb6f92">FAILED</span>  |       38 |
+| <span style="color:#f6c177">UNKNOWN</span> |        2 |
 
 ## Mappers
 
