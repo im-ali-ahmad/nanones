@@ -312,7 +312,8 @@ static void read_ppu(GlobalMemory *m, u16 addr, u8 *val) {
   } else if (addr < 0x3F00) {
     *val = m->ppu_ram[mirror_nt(addr, m->cartridge->mirror)];
   } else {
-    *val = m->ppu_pal[mirror_pal(addr)];
+    bool greyscale = m->ppu->mask & 0x01;
+    *val           = m->ppu_pal[mirror_pal(addr)] & (greyscale ? 0x30 : 0x3F);
   }
 }
 
