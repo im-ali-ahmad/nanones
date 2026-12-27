@@ -88,14 +88,18 @@ static inline void clock(NesCPU *c) {
 }
 
 static inline void write(NesCPU *c, u16 addr, const u8 val) {
+  c->last_bus = val;
   c->write(c->memory, addr, val);
   clock(c);
 }
 
 static inline u8 read(NesCPU *c, u16 addr) {
-  c->read(c->memory, addr, &c->last_bus);
+  u8 val = c->last_bus;
+  c->read(c->memory, addr, &val);
+  if (addr != 0x4015)
+    c->last_bus = val;
   clock(c);
-  return c->last_bus;
+  return val;
 }
 
 static inline void push(NesCPU *c, const u8 val) {

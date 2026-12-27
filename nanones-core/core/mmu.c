@@ -12,6 +12,8 @@ static const u8 powerup_palette[32] = {
 };
 
 static void read_cpu_bus(GlobalMemory *m, u16 addr, u8 *val) {
+  const u8 open_bus = *val;
+
   if (addr <= 0x1FFF) {
     *val = m->cpu_ram[addr & 0x7FF];
   } else if (addr <= 0x3FFF) {
@@ -20,15 +22,16 @@ static void read_cpu_bus(GlobalMemory *m, u16 addr, u8 *val) {
     );
     Cartridge_read_cpu(m->cartridge, 0x2000 | (addr & 7), val);
   } else if (addr == 0x4015) {
-    *val = (NesAPU_read_status(m->apu) & ~0x20) | (m->cpu->last_bus & 0x20);
+    *val = (NesAPU_read_status(m->apu) & 0xDF) | (open_bus & 0x20);
   } else if (addr == 0x4016 || addr == 0x4017) {
-    u8 i = addr - 0x4016;
-    *val = (m->cpu->last_bus & 0xE0) | (m->controllers[i][1] & 1);
+    const u8 i = addr - 0x4016;
+    *val       = (open_bus & 0xE0) | (m->controllers[i][1] & 1);
     if (m->controllers[i][2]) {
-      *val = (m->cpu->last_bus & 0xE0) | (m->controllers[i][0] & 1);
+      *val = (open_bus & 0xE0) | (m->controllers[i][0] & 1);
     } else if (m->cpu->steps - m->last_joy_read_step[i] > 1) {
       m->controllers[i][1] = (m->controllers[i][1] >> 1) | 0x80;
     }
+
     m->last_joy_read_step[i] = m->cpu->steps;
   } else if (addr >= 0x4020) {
     Cartridge_read_cpu(m->cartridge, addr, val);
@@ -44,6 +47,7 @@ static void write_cpu(GlobalMemory *m, u16 addr, const u8 val) {
       m->ppu, (addr - 0x2000) & 7, val, m->cartridge->region
     );
     Cartridge_write_cpu(m->cartridge, 0x2000 | (addr & 7), val);
+
     if (!nmi_output && m->ppu->nmi_output) {
       m->cpu->nmi_edge_deferred = true;
     }
@@ -60,6 +64,7 @@ static void write_cpu(GlobalMemory *m, u16 addr, const u8 val) {
       if (m->controllers[i][2] && !strobe) {
         m->controllers[i][1] = m->controllers[i][0];
       }
+
       m->controllers[i][2] = strobe;
     }
   } else if (addr == 0x4017) {
