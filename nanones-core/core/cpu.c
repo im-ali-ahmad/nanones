@@ -568,31 +568,34 @@ static void sax(NesCPU *c, u16 addr) {
   write(c, addr, c->a & c->x);
 }
 
+static inline void unstable_store(NesCPU *c, u16 addr, u8 index, u8 value) {
+  u16 base = addr - index;
+  u8  mask = (u8)((base >> 8) + 1);
+
+  value &= mask;
+
+  if ((base & 0xFF00) != (addr & 0xFF00)) {
+    addr = ((u16)value << 8) | (addr & 0x00FF);
+  }
+
+  write(c, addr, value);
+}
+
 static void ahx(NesCPU *c, u16 addr) {
-  write(c, addr, c->a & c->x & ((addr >> 8) + 1));
+  unstable_store(c, addr, c->y, c->a & c->x);
 }
 
 static void shx(NesCPU *c, u16 addr) {
-  u8 value = c->x & ((addr >> 8) + 1);
-
-  if ((addr & 0xFF) < (c->y & 0xFF))
-    addr = (value << 8) | (addr & 0xFF);
-
-  write(c, addr, value);
+  unstable_store(c, addr, c->y, c->x);
 }
 
 static void shy(NesCPU *c, u16 addr) {
-  u8 value = c->y & ((addr >> 8) + 1);
-
-  if ((addr & 0xFF) < (c->x & 0xFF))
-    addr = (value << 8) | (addr & 0xFF);
-
-  write(c, addr, value);
+  unstable_store(c, addr, c->x, c->y);
 }
 
 static void tas(NesCPU *c, u16 addr) {
   c->sp = c->a & c->x;
-  write(c, addr, c->sp & ((addr >> 8) + 1));
+  unstable_store(c, addr, c->y, c->sp);
 }
 
 static void inc(NesCPU *c, u16 addr) {
