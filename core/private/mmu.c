@@ -1,6 +1,6 @@
 #include "mmu.h"
 
-#include "core/apu.h"
+#include "apu.h"
 #include "serializer.h"
 
 void NesAPU_serialize(NesAPU *apu, Serial *s);

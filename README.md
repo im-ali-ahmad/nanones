@@ -89,13 +89,14 @@ https://github.com/user-attachments/assets/1019fdc7-71be-4a9d-8afa-5ede9161b2a5
 
 ```text
 nanoNES/
-├── assets/             # Icons, test ROMs and reference data
-├── nanones-core/       # Standalone C/C++ emulator library
-│   ├── core/           # CPU, PPU, APU, MMU and cartridges
+├── assets/                # Icons, test ROMs and reference data
+├── core/                  # Standalone C/C++ emulator library
+│   ├── private/           # CPU, PPU, APU, MMU and cartridges
 │   ├── emulator.c
 │   └── emulator.h
-├── nanones-desktop/    # SDL3, OpenGL and Dear ImGui frontend
-├── nanones-tests/      # Diagnostic tests and benchmarks
+├── frontend/           # Frontends
+│   └── desktop/        # SDL3, OpenGL and Dear ImGui frontend
+├── tests/      # Diagnostic tests
 ├── LICENSE
 └── README.md
 ```
@@ -219,7 +220,7 @@ if (!error)
     NesEmulator_clock(emu);
 ```
 
-See [`nanones-core/emulator.h`](nanones-core/emulator.h) for the complete API.
+See [`core/emulator.h`](core/emulator.h) for the complete API.
 
 ## License
 

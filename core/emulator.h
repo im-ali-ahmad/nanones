@@ -5,7 +5,7 @@
 extern "C" {
 #endif
 
-#include "core/types.h"
+#include "private/types.h"
 
 #define NANONES_CORE_VERSION "26.12.28-2"
 

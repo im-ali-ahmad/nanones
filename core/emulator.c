@@ -1,6 +1,6 @@
 #include "emulator.h"
 
-#include "core/mmu.h"
+#include "private/mmu.h"
 
 #include <stdio.h>
 #include <string.h>

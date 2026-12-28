@@ -45,13 +45,13 @@ if(NOT BUILD_SHARED_CORE AND BUILD_DESKTOP AND WIN32)
     message(FATAL_ERROR "The Windows desktop application requires BUILD_SHARED_CORE=ON.")
 endif()
 
-add_subdirectory(nanones-core)
+add_subdirectory(core)
 
 if(BUILD_DESKTOP)
-    add_subdirectory(nanones-desktop)
+    add_subdirectory(frontend/desktop)
 endif()
 
 if(TESTS)
     enable_testing()
-    add_subdirectory(nanones-tests)
+    add_subdirectory(tests)
 endif()

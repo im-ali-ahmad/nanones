@@ -3,10 +3,15 @@
 namespace Shaders {
 
 inline constexpr const char *Vertex = R"SHADER(
+@SHADER_VERSION@
+@SHADER_PRECISION@
 @VERTEX_SHADER@
 )SHADER";
 
 inline constexpr const char *Fragment = R"SHADER(
+@SHADER_VERSION@
+@SHADER_PRECISION@
 @FRAGMENT_SHADER@
 )SHADER";
+
 }
