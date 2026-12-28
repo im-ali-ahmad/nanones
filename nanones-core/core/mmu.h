@@ -4,6 +4,7 @@
 #include "apu.h"
 #include "cartridge/cartridge.h"
 #include "cpu.h"
+#include "io/controller.h"
 #include "ppu.h"
 
 struct MainEmulator;
@@ -25,8 +26,6 @@ typedef struct GlobalMemory {
   u8 ppu_ram[0x1000];
   u8 ppu_pal[0x20];
 
-  u64 last_joy_read_step[2];
-
   f64 audio_accum;
   f64 audio_previous_sample;
   f64 steps_per_sample;
@@ -39,10 +38,12 @@ typedef struct GlobalMemory {
   u8 oamdma_latch;
   u8 ppu_bursts;
 
-  u8 controllers[2][3];
+  NesController controllers[2];
 
   bool oamdma_pending;
   bool oamdma_active;
+
+  bool last_was_cpu_read_cycle;
 } GlobalMemory;
 
 GlobalMemory *GlobalMemory_new(

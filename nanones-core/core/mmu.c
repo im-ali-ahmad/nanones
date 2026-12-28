@@ -24,15 +24,7 @@ static void read_cpu_bus(GlobalMemory *m, u16 addr, u8 *val) {
   } else if (addr == 0x4015) {
     *val = (NesAPU_read_status(m->apu) & 0xDF) | (open_bus & 0x20);
   } else if (addr == 0x4016 || addr == 0x4017) {
-    const u8 i = addr - 0x4016;
-    *val       = (open_bus & 0xE0) | (m->controllers[i][1] & 1);
-    if (m->controllers[i][2]) {
-      *val = (open_bus & 0xE0) | (m->controllers[i][0] & 1);
-    } else if (m->cpu->steps - m->last_joy_read_step[i] > 1) {
-      m->controllers[i][1] = (m->controllers[i][1] >> 1) | 0x80;
-    }
-
-    m->last_joy_read_step[i] = m->cpu->steps;
+    NesController_read(&m->controllers[addr - 0x4016], m->cpu->steps, val);
   } else if (addr >= 0x4020) {
     Cartridge_read_cpu(m->cartridge, addr, val);
   }
@@ -59,14 +51,8 @@ static void write_cpu(GlobalMemory *m, u16 addr, const u8 val) {
   } else if (addr == 0x4015) {
     NesAPU_write_status(m->apu, val);
   } else if (addr == 0x4016) {
-    for (u8 i = 0; i < 2; i++) {
-      u8 strobe = val & 1;
-      if (m->controllers[i][2] && !strobe) {
-        m->controllers[i][1] = m->controllers[i][0];
-      }
-
-      m->controllers[i][2] = strobe;
-    }
+    NesController_write(&m->controllers[0], val);
+    NesController_write(&m->controllers[1], val);
   } else if (addr == 0x4017) {
     NesAPU_write_frame_counter(m->apu, val);
   } else if (addr >= 0x4020) {
@@ -357,6 +343,9 @@ GlobalMemory *GlobalMemory_new(
 
     memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
 
+    for (u8 i = 0; i < 2; i++)
+      NesController_init(&mem->controllers[i]);
+
     if (!(mem->cpu && mem->ppu && mem->apu)) {
       goto fail;
     }
@@ -388,7 +377,6 @@ void GlobalMemory_load_NesCartridge(GlobalMemory *mem, NesCartridge *cart) {
     memset(mem->ppu_ram, 0, sizeof(mem->ppu_ram));
     memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
     memset(mem->controllers, 0, sizeof(mem->controllers));
-    memset(mem->last_joy_read_step, 0, sizeof(mem->last_joy_read_step));
 
     NesPPU_reset(mem->ppu);
     NesAPU_reset(mem->apu);
@@ -441,7 +429,6 @@ bool GlobalMemory_hard_reset(GlobalMemory *mem) {
   memset(mem->ppu_ram, 0, sizeof(mem->ppu_ram));
   memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
   memset(mem->controllers, 0, sizeof(mem->controllers));
-  memset(mem->last_joy_read_step, 0, sizeof(mem->last_joy_read_step));
   reset_dma(mem);
   if (mem->cartridge->prg.ram.content) {
     memset(mem->cartridge->prg.ram.content, 0, mem->cartridge->prg.ram.qty);
@@ -474,7 +461,6 @@ bool GlobalMemory_unload_NesCartridge(GlobalMemory *mem) {
   memset(mem->ppu_ram, 0, sizeof(mem->ppu_ram));
   memcpy(mem->ppu_pal, powerup_palette, sizeof(powerup_palette));
   memset(mem->controllers, 0, sizeof(mem->controllers));
-  memset(mem->last_joy_read_step, 0, sizeof(mem->last_joy_read_step));
   reset_dma(mem);
 
   NesCPU_power_on(mem->cpu);
@@ -524,7 +510,7 @@ void GlobalMemory_run(GlobalMemory *mem) {
   }
 }
 
-#define SAVE_VERSION 1
+#define SAVE_VERSION 2
 
 static void serialize_header(Serial *s) {
   static const u8 magic[8] = {'n', 'a', 'n', 'o', 'N', 'E', 'S', 0x1A};
@@ -541,9 +527,6 @@ static void serialize_mmu(Serial *s, GlobalMemory *m) {
   serial_bytes(s, m->ppu_ram, sizeof(m->ppu_ram));
   serial_bytes(s, m->ppu_pal, sizeof(m->ppu_pal));
   serial_bytes(s, m->controllers, sizeof(m->controllers));
-
-  serial_u64(s, &m->last_joy_read_step[0]);
-  serial_u64(s, &m->last_joy_read_step[1]);
 
   serial_f64(s, &m->audio_accum);
   serial_f64(s, &m->audio_previous_sample);
@@ -682,6 +665,8 @@ static void serialize_machine(Serial *s, GlobalMemory *m) {
   serialize_cpu(s, m->cpu);
   serialize_ppu(s, m->ppu);
   NesAPU_serialize(m->apu, s);
+
+  // CONTROLLERS
 }
 
 void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {

@@ -81,8 +81,8 @@ void NesEmulator_set_button_state(
         NesEmulator_set_button_state(emu, player_2, BTN_UP, false);
     }
 
-    u8 old = emu->memory->controllers[player_2 ? 1 : 0][0];
-    emu->memory->controllers[player_2 ? 1 : 0][0] =
+    u8 old = emu->memory->controllers[player_2 ? 1 : 0].buttons;
+    emu->memory->controllers[player_2 ? 1 : 0].buttons =
       state ? old | button : old & ~button;
   }
 }
@@ -91,7 +91,7 @@ bool NesEmulator_get_button_state(
   NesEmulator *emu, bool player_2, NesButton button
 ) {
   if (validate_emulator_full(emu)) {
-    return (emu->memory->controllers[player_2 ? 1 : 0][0] & button) != 0;
+    return (emu->memory->controllers[player_2 ? 1 : 0].buttons & button) != 0;
   }
 
   return false;
