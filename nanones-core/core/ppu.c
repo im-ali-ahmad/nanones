@@ -1,6 +1,7 @@
 #include "cartridge/cartridge.h"
 #include "mmu.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 const static u32 COLOR_PALETTE_NTSC[64] = {
@@ -386,7 +387,7 @@ static inline u8 reverse_bits(u8 value) {
 
 static inline void shift_background(NesPPU *p) {
   p->bg_pattern_shift_low <<= 1;
-  p->bg_pattern_shift_high <<= 1;
+  p->bg_pattern_shift_high = (u16)((p->bg_pattern_shift_high << 1) | 1);
   p->bg_attribute_shift_low <<= 1;
   p->bg_attribute_shift_high <<= 1;
 }
@@ -778,12 +779,23 @@ static inline void load_sprite_indices(NesPPU *p) {
   }
 }
 
-static inline void background_pipeline(NesPPU *p, NesRegion region) {
-  if ((p->dot >= 1 && p->dot <= 256) || (p->dot >= 321 && p->dot <= 336)) {
+static inline bool background_fetch_dot(const NesPPU *p) {
+  return (p->dot >= 1 && p->dot <= 256) || (p->dot >= 321 && p->dot <= 336);
+}
+
+static inline void background_shift_dot(NesPPU *p) {
+  if (background_fetch_dot(p)) {
     shift_background(p);
+  }
+}
+
+static inline void background_fetch_dot_event(NesPPU *p) {
+  if (background_fetch_dot(p)) {
     fetch_background(p);
   }
+}
 
+static inline void background_scroll_dot(NesPPU *p, NesRegion region) {
   if (p->dot == 256) {
     increment_y(p);
   }
@@ -808,20 +820,19 @@ static inline void background_pipeline(NesPPU *p, NesRegion region) {
   }
 }
 
-static inline void sprite_pipeline(NesPPU *p, NesRegion region) {
+static inline void sprite_evaluation_dot(NesPPU *p, NesRegion region) {
   if (p->dot >= 1 && p->dot <= 256) {
     evaluate_sprites(p, region);
-    return;
   }
+}
 
+static inline void sprite_fetch_dot(NesPPU *p, NesRegion region) {
   if (p->dot >= 257 && p->dot <= 320) {
     fetch_sprites(p, region);
 
     if (p->dot == 257) {
       p->oam_addr = 0;
     }
-
-    return;
   }
 }
 
@@ -916,8 +927,11 @@ void NesPPU_tick(NesPPU *p, NesRegion region) {
   }
 
   if (rendering_line(p, region)) {
-    background_pipeline(p, region);
-    sprite_pipeline(p, region);
+    background_shift_dot(p);
+    background_fetch_dot_event(p);
+    background_scroll_dot(p, region);
+    sprite_evaluation_dot(p, region);
+    sprite_fetch_dot(p, region);
   }
 
   if (

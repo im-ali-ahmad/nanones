@@ -8,7 +8,7 @@
 
 struct MainEmulator;
 typedef void (*AudioCallback)(struct MainEmulator *emu, f64 sample);
-typedef void (*FrameCallback)(struct MainEmulator *emu, framebuffer framebuffer);
+typedef void (*FrameCallback)(struct MainEmulator *emu, framebuffer frame);
 
 typedef struct GlobalMemory {
   struct MainEmulator *emulator;
@@ -41,8 +41,8 @@ typedef struct GlobalMemory {
 
   u8 controllers[2][3];
 
-  bool oamdma_pending ;
-  bool oamdma_active ;
+  bool oamdma_pending;
+  bool oamdma_active;
 } GlobalMemory;
 
 GlobalMemory *GlobalMemory_new(

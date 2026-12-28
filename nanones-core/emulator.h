@@ -7,7 +7,7 @@ extern "C" {
 
 #include "core/types.h"
 
-#define NANONES_CORE_VERSION "26.12.27-4"
+#define NANONES_CORE_VERSION "26.12.28-1"
 
 typedef void OnFrameReady(framebuffer buffer);
 typedef void OnAudioReady(f64 sample);
