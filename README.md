@@ -45,8 +45,8 @@ Measured on an AMD Ryzen 3 7330U laptop.
 
 | Result                                     | Quantity |
 | :----------------------------------------- | -------: |
-| <span style="color:#9ccfd8">PASSED</span>  |      278 |
-| <span style="color:#eb6f92">FAILED</span>  |       38 |
+| <span style="color:#9ccfd8">PASSED</span>  |      279 |
+| <span style="color:#eb6f92">FAILED</span>  |       37 |
 | <span style="color:#f6c177">UNKNOWN</span> |        2 |
 
 ## Mappers
