@@ -4,11 +4,11 @@
 #include "../types.h"
 
 typedef struct NesController {
+  u64 last_read_cycle;
+
   u8 buttons;
   u8 shift_register;
-
-  u8  last_read_value;
-  u64 last_read_cycle;
+  u8 last_read_value;
 
   bool strobe;
   bool last_read_valid;

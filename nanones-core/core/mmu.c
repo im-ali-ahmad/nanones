@@ -510,7 +510,7 @@ void GlobalMemory_run(GlobalMemory *mem) {
   }
 }
 
-#define SAVE_VERSION 2
+#define SAVE_VERSION 3
 
 static void serialize_header(Serial *s) {
   static const u8 magic[8] = {'n', 'a', 'n', 'o', 'N', 'E', 'S', 0x1A};
@@ -538,6 +538,15 @@ static void serialize_mmu(Serial *s, GlobalMemory *m) {
 
   serial_bool(s, &m->oamdma_pending);
   serial_bool(s, &m->oamdma_active);
+
+  for (u8 i = 0; i < 2; i++) {
+    serial_u64(s, &m->controllers[i].last_read_cycle);
+    serial_u8(s, &m->controllers[i].buttons);
+    serial_u8(s, &m->controllers[i].shift_register);
+    serial_u8(s, &m->controllers[i].last_read_value);
+    serial_bool(s, &m->controllers[i].strobe);
+    serial_bool(s, &m->controllers[i].last_read_valid);
+  }
 }
 
 static void serialize_cpu(Serial *s, NesCPU *c) {
@@ -665,8 +674,6 @@ static void serialize_machine(Serial *s, GlobalMemory *m) {
   serialize_cpu(s, m->cpu);
   serialize_ppu(s, m->ppu);
   NesAPU_serialize(m->apu, s);
-
-  // CONTROLLERS
 }
 
 void GLobalMemory_get_save_data(GlobalMemory *mem, u8 **data, size *qty) {
