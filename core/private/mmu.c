@@ -3,6 +3,8 @@
 #include "apu.h"
 #include "serializer.h"
 
+#include <time.h>
+
 void NesAPU_serialize(NesAPU *apu, Serial *s);
 
 static const u8 powerup_palette[32] = {
@@ -219,7 +221,7 @@ static inline void tick_ppu(GlobalMemory *m) {
   }
 }
 
-static void clock(GlobalMemory *m) {
+static void clock_mem(GlobalMemory *m) {
   Cartridge_cpu_step(m->cartridge);
   NesAPU_tick(m->apu);
 
@@ -331,7 +333,7 @@ GlobalMemory *GlobalMemory_new(
   GlobalMemory *mem = (GlobalMemory *)calloc(1, sizeof(GlobalMemory));
 
   if (mem) {
-    mem->cpu       = NesCPU_new(mem, read_cpu, write_cpu, clock);
+    mem->cpu       = NesCPU_new(mem, read_cpu, write_cpu, clock_mem);
     mem->ppu       = NesPPU_new(mem, read_ppu, write_ppu);
     mem->apu       = NesAPU_new(mem);
     mem->emulator  = emu;
@@ -345,6 +347,36 @@ GlobalMemory *GlobalMemory_new(
 
     for (u8 i = 0; i < 2; i++)
       NesController_init(&mem->controllers[i]);
+
+    const u8 ram_state[4][2] = {
+      {0x00, 0xFF},
+      {0x00, 0x00},
+      {0xFF, 0xFF},
+      {0xF0, 0x0F},
+    };
+
+    u32 t = (u32)time(NULL) + 0x9E3779B9u;
+    t     = (t ^ (t >> 13)) * 0x85EBCA6Bu;
+    t     = (t ^ (t << 17)) * 0xC2B2AE35u;
+    t     = t ^ (t >> 5);
+
+    u8 pattern = t & 3;
+
+    for (u16 x = 0; x < 0x800; x++) {
+      u8 val = ram_state[pattern][x & 1];
+
+      t ^= t << 13;
+      t ^= t >> 17;
+      t ^= t << 5;
+
+      if ((t & 0x1F) == 0) {
+        val ^= (1 << ((t >> 5) & 7));
+      }
+
+      mem->cpu_ram[x]         = val;
+      mem->ppu_ram[x]         = val;
+      mem->ppu_ram[x + 0x800] = val;
+    }
 
     if (!(mem->cpu && mem->ppu && mem->apu)) {
       goto fail;
