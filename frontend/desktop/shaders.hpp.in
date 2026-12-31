@@ -1,7 +1,6 @@
 #pragma once
 
 namespace Shaders {
-
 inline constexpr const char *Vertex = R"SHADER(
 @SHADER_VERSION@
 @SHADER_PRECISION@
@@ -13,5 +12,4 @@ inline constexpr const char *Fragment = R"SHADER(
 @SHADER_PRECISION@
 @FRAGMENT_SHADER@
 )SHADER";
-
 }

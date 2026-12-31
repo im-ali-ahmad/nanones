@@ -35,7 +35,7 @@ static inline void frameready(NesEmulator *emu, framebuffer buffer) {
 }
 
 NesEmulator *NesEmulator_new(
-  u32           audio_sample_rate,
+  uint32_t      audio_sample_rate,
   OnAudioReady *on_audio_ready,
   OnFrameReady *on_frame_ready
 ) {
@@ -81,7 +81,7 @@ void NesEmulator_set_button_state(
         NesEmulator_set_button_state(emu, player_2, BTN_UP, false);
     }
 
-    u8 old = emu->memory->controllers[player_2 ? 1 : 0].buttons;
+    uint8_t old = emu->memory->controllers[player_2 ? 1 : 0].buttons;
     emu->memory->controllers[player_2 ? 1 : 0].buttons =
       state ? old | button : old & ~button;
   }
@@ -140,7 +140,7 @@ void NesEmulator_load_game_file(
     return;
   }
 
-  u8 *data = malloc(file_size ? (size_t)file_size : 1);
+  uint8_t *data = malloc(file_size ? (size_t)file_size : 1);
 
   if (!data) {
     set_error(error, "Failed to allocate game file buffer.");
@@ -156,7 +156,7 @@ void NesEmulator_load_game_file(
   }
 
   fclose(file);
-  NesEmulator_load_game_data(emu, (NesROM){data, (size)file_size}, error);
+  NesEmulator_load_game_data(emu, (NesROM){data, (size_t)file_size}, error);
 }
 
 void NesEmulator_load_game_data(
@@ -175,7 +175,19 @@ void NesEmulator_load_game_data(
 
   if (cartridge) {
     if (emu->forced_region_given) {
-      cartridge->region = emu->forced_region;
+      switch (emu->forced_region) {
+        case REGION_NTSC:
+          cartridge->region = NTSC;
+          break;
+
+        case REGION_PAL:
+          cartridge->region = PAL;
+          break;
+
+        case REGION_DENDY:
+          cartridge->region = DENDY;
+          break;
+      }
     }
 
     GlobalMemory_load_NesCartridge(emu->memory, cartridge);
@@ -242,12 +254,12 @@ f64 NesEmulator_get_frame_rate(NesEmulator *emu) {
   return validate_emulator_full(emu) ? emu->FRAME_RATE : 0.0;
 }
 
-void NesEmulator_get_save_data(NesEmulator *emu, u8 **data, size *qty) {
+void NesEmulator_get_save_data(NesEmulator *emu, uint8_t **data, size_t *qty) {
   if (validate_emulator_full(emu))
     GLobalMemory_get_save_data(emu->memory, data, qty);
 }
 
-bool NesEmulator_load_save_data(NesEmulator *emu, u8 *data, size qty) {
+bool NesEmulator_load_save_data(NesEmulator *emu, uint8_t *data, size_t qty) {
   if (!validate_emulator_full(emu) || !data || qty < 8) {
     return false;
   }
@@ -261,7 +273,7 @@ bool NesEmulator_load_save_data(NesEmulator *emu, u8 *data, size qty) {
   return GLobalMemory_load_save_data(emu->memory, data, qty);
 }
 
-void NesEmulator_change_audio_rate(NesEmulator *emu, u32 rate) {
+void NesEmulator_change_audio_rate(NesEmulator *emu, uint32_t rate) {
   if (validate_emulator(emu)) {
     emu->memory->audio_rate = rate;
 
@@ -292,7 +304,7 @@ void NesEmulator_clock(NesEmulator *emu) {
   }
 }
 
-u16 NesEmulator_get_current_mapper(NesEmulator *emulator) {
+uint16_t NesEmulator_get_current_mapper(NesEmulator *emulator) {
   if (validate_emulator_full(emulator)) {
     return emulator->memory->cartridge->mapper_id;
   }
@@ -300,10 +312,10 @@ u16 NesEmulator_get_current_mapper(NesEmulator *emulator) {
   return 0;
 }
 
-void NesEmulator_force_region(NesEmulator *emu, NesRegion region) {
+void NesEmulator_force_region(NesEmulator *emu, NesRegionType region) {
   if (
     validate_emulator(emu) &&
-    (region == NTSC || region == PAL || region == DENDY)
+    (region == REGION_NTSC || region == REGION_PAL || region == REGION_DENDY)
   ) {
     emu->forced_region_given = true;
     emu->forced_region       = region;

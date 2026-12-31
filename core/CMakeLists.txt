@@ -36,9 +36,19 @@ set_target_properties(nanones PROPERTIES
     SOVERSION "${PROJECT_VERSION_MAJOR}"
 )
 
-target_include_directories(nanones PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/nanones>
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/include")
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/emulator.h"
+    "${CMAKE_CURRENT_BINARY_DIR}/include/nanones"
+    COPYONLY
+)
+
+target_include_directories(nanones
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 target_compile_features(nanones PUBLIC
@@ -73,7 +83,7 @@ install(TARGETS nanones
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nanones"
+    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
 )
 
 install(EXPORT nanonesTargets
@@ -82,9 +92,7 @@ install(EXPORT nanonesTargets
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/nanones"
 )
 
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/"
-    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nanones"
-    FILES_MATCHING
-    PATTERN "*.h"
-    PATTERN "*.hpp"
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/emulator.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    RENAME "nanones"
 )

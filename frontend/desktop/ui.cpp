@@ -3,7 +3,7 @@
 
 #include <algorithm>
 #include <imgui.h>
-#include <nanones/emulator.h>
+#include <nanones>
 #include <string>
 
 namespace {

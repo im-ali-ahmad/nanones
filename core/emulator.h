@@ -5,19 +5,31 @@
 extern "C" {
 #endif
 
-#include "private/types.h"
+#include <stddef.h>
+#include <stdint.h>
 
-#define NANONES_CORE_VERSION "26.12.28-2"
+const uint16_t NES_FRAME_HEIGHT = 240;
+const uint16_t NES_FRAME_WIDTH  = 256;
 
-typedef void OnFrameReady(framebuffer buffer);
-typedef void OnAudioReady(f64 sample);
+#define NANONES_CORE_VERSION "26.12.31-1"
+
+typedef void OnFrameReady(uint32_t buffer[NES_FRAME_HEIGHT * NES_FRAME_WIDTH]);
+typedef void OnAudioReady(double sample);
+
+typedef struct GlobalMemory GlobalMemory;
 
 typedef struct NesROM {
-  u8  *data;
-  size qty;
+  uint8_t *data;
+  size_t   qty;
 } NesROM;
 
-typedef enum NesButton : u8 {
+typedef enum NesRegionType : uint8_t {
+  REGION_NTSC,
+  REGION_PAL,
+  REGION_DENDY,
+} NesRegionType;
+
+typedef enum NesButton : uint8_t {
   BTN_A      = 0x01,
   BTN_B      = 0x02,
   BTN_SELECT = 0x04,
@@ -32,19 +44,19 @@ typedef struct MainEmulator {
   GlobalMemory *memory;
   OnAudioReady *on_audio_ready;
   OnFrameReady *on_frame_ready;
-  f64           FRAME_RATE;
+  double        FRAME_RATE;
 
-  NesRegion forced_region;
-  bool      forced_region_given;
+  NesRegionType forced_region;
+  bool          forced_region_given;
 } NesEmulator;
 
 NesEmulator *NesEmulator_new(
-  u32           audio_sample_rate,
+  uint32_t      audio_sample_rate,
   OnAudioReady *on_audio_ready,
   OnFrameReady *on_frame_ready
 );
 
-void NesEmulator_change_audio_rate(NesEmulator *emulator, u32 rate);
+void NesEmulator_change_audio_rate(NesEmulator *emulator, uint32_t rate);
 
 void NesEmulator_load_game_file(
   NesEmulator *emulator, char *filename, const char **error
@@ -59,11 +71,15 @@ bool NesEmulator_hard_reset(NesEmulator *emulator);
 bool NesEmulator_unload(NesEmulator *emulator);
 void NesEmulator_dump(NesEmulator *emulator);
 
-bool NesEmulator_is_loaded(NesEmulator *emulator);
-f64  NesEmulator_get_frame_rate(NesEmulator *emulator);
+bool   NesEmulator_is_loaded(NesEmulator *emulator);
+double NesEmulator_get_frame_rate(NesEmulator *emulator);
 
-void NesEmulator_get_save_data(NesEmulator *emulator, u8 **data, size *qty);
-bool NesEmulator_load_save_data(NesEmulator *emulator, u8 *data, size qty);
+void NesEmulator_get_save_data(
+  NesEmulator *emulator, uint8_t **data, size_t *qty
+);
+bool NesEmulator_load_save_data(
+  NesEmulator *emulator, uint8_t *data, size_t qty
+);
 
 void NesEmulator_set_button_state(
   NesEmulator *emulator, bool player_2, NesButton button, bool state
@@ -73,11 +89,11 @@ bool NesEmulator_get_button_state(
   NesEmulator *emulator, bool player_2, NesButton button
 );
 
-bool NesEmulator_is_jammed(NesEmulator *emulator);
-void NesEmulator_clock(NesEmulator *emulator);
-u16  NesEmulator_get_current_mapper(NesEmulator *emulator);
+bool     NesEmulator_is_jammed(NesEmulator *emulator);
+void     NesEmulator_clock(NesEmulator *emulator);
+uint16_t NesEmulator_get_current_mapper(NesEmulator *emulator);
 
-void NesEmulator_force_region(NesEmulator *emulator, NesRegion region);
+void NesEmulator_force_region(NesEmulator *emulator, NesRegionType region);
 
 #ifdef __cplusplus
 }

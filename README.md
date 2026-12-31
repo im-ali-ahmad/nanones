@@ -203,10 +203,10 @@ Test utilities include `nestest` and `nanones-performance`. Additional diagnosti
 
 ## Library API
 
-The standalone core exposes a C API through `emulator.h`.
+The standalone core exposes a C API through [`emulator.h`](core/emulator.h).
 
 ```c
-#include <emulator.h>
+#include <nanones> // After install as per CMake
 
 NesEmulator *emu = NesEmulator_new(
     48000, on_audio, on_frame
@@ -219,8 +219,6 @@ NesEmulator_load_game_file(emu, "game.nes", &error);
 if (!error)
     NesEmulator_clock(emu);
 ```
-
-See [`core/emulator.h`](core/emulator.h) for the complete API.
 
 ## License
 

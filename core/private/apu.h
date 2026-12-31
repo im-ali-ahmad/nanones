@@ -1,6 +1,7 @@
 #ifndef APU_H
 #define APU_H
 
+#include "serializer.h"
 #include "types.h"
 
 typedef enum : u8 {
@@ -163,7 +164,6 @@ void    NesAPU_write_frame_counter(NesAPU *apu, u8 val);
 void    NesAPU_write_register(NesAPU *apu, u8 reg, u8 val);
 f64     NesAPU_generate_sample(NesAPU *apu);
 
-void NesAPU_snapshot(NesAPU *apu, u8 *data, size *index);
-void NesAPU_restore(NesAPU *apu, u8 *data, size *index);
+void NesAPU_serialize(NesAPU *apu, Serial *s);
 
 #endif

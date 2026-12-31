@@ -5,7 +5,7 @@
  * - ../assets/nestest/nestest.prg
  * - ../assets/nestest/result.bin
  *
- * - ../nanones-core/core/cpu.c
+ * - ../core/private/cpu.c
  *
  * Compile:
  * - clang -O3 -std=c23 -march=native nestest.c core/cpu.c -o nestest
@@ -14,7 +14,7 @@
  * - ./nestest
  */
 
-#include "../nanones-core/core/cpu.h"
+#include "../core/private/cpu.h"
 
 #include <stdio.h>
 #include <stdlib.h>

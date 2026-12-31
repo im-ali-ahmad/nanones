@@ -219,7 +219,7 @@ bool Application::initialize() {
 }
 
 void Application::run() {
-  std::vector<uint32_t> pixels(EmulatorRuntime::PixelCount);
+  std::vector<std::uint32_t> pixels(EmulatorRuntime::PixelCount);
   while (running_) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {

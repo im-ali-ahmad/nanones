@@ -9,11 +9,11 @@
 #include <fstream>
 #include <openssl/sha.h>
 
-void sha256_hex(const u8 *data, size qty, char sha[65]) {
-  u8 hash[SHA256_DIGEST_LENGTH];
+void sha256_hex(const std::uint8_t *data, size_t qty, char sha[65]) {
+  std::uint8_t hash[SHA256_DIGEST_LENGTH];
   SHA256(data, qty, hash);
 
-  for (size i = 0; i < SHA256_DIGEST_LENGTH; i++) {
+  for (size_t i = 0; i < SHA256_DIGEST_LENGTH; i++) {
     std::snprintf(sha + (i * 2), 3, "%02x", hash[i]);
   }
   sha[64] = '\0';
@@ -63,7 +63,7 @@ bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
     error = "The ROM file is empty.";
     return false;
   }
-  std::vector<u8> rom_bytes(static_cast<size>(rom_size));
+  std::vector<std::uint8_t> rom_bytes(static_cast<size_t>(rom_size));
   rom_file.seekg(0);
   rom_file.read(reinterpret_cast<char *>(rom_bytes.data()), rom_size);
   if (!rom_file) {
@@ -87,11 +87,11 @@ bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
   {
     std::lock_guard<std::mutex> lock(core_mutex_);
     if (region_override_ == 0) {
-      NesEmulator_force_region(emulator_, NTSC);
+      NesEmulator_force_region(emulator_, REGION_NTSC);
     } else if (region_override_ == 1) {
-      NesEmulator_force_region(emulator_, PAL);
+      NesEmulator_force_region(emulator_, REGION_PAL);
     } else if (region_override_ == 2) {
-      NesEmulator_force_region(emulator_, DENDY);
+      NesEmulator_force_region(emulator_, REGION_DENDY);
     } else {
       emulator_->forced_region_given = false;
     }
@@ -166,7 +166,7 @@ void EmulatorRuntime::set_speed(float speed) {
   }
 }
 
-float EmulatorRuntime::speed() const {
+double EmulatorRuntime::speed() const {
   return speed_.load(std::memory_order_acquire);
 }
 
@@ -203,11 +203,11 @@ void EmulatorRuntime::force_region(int region) {
   }
   std::lock_guard<std::mutex> lock(core_mutex_);
   if (region == 0) {
-    NesEmulator_force_region(emulator_, NTSC);
+    NesEmulator_force_region(emulator_, REGION_NTSC);
   } else if (region == 1) {
-    NesEmulator_force_region(emulator_, PAL);
+    NesEmulator_force_region(emulator_, REGION_PAL);
   } else if (region == 2) {
-    NesEmulator_force_region(emulator_, DENDY);
+    NesEmulator_force_region(emulator_, REGION_DENDY);
   } else {
     emulator_->forced_region_given = false;
   }
@@ -218,8 +218,8 @@ bool EmulatorRuntime::save_state(const char *path) {
     return false;
   }
 
-  u8  *data   = nullptr;
-  size amount = 0;
+  std::uint8_t *data   = nullptr;
+  size_t        amount = 0;
 
   {
     std::lock_guard<std::mutex> lock(core_mutex_);
@@ -264,7 +264,7 @@ bool EmulatorRuntime::load_state(const char *path) {
     return false;
   }
 
-  std::vector<u8> data(static_cast<size>(length));
+  std::vector<std::uint8_t> data(static_cast<size_t>(length));
   file.seekg(0);
   file.read(reinterpret_cast<char *>(data.data()), length);
   if (!file) {
@@ -278,15 +278,15 @@ bool EmulatorRuntime::load_state(const char *path) {
   return success;
 }
 
-void EmulatorRuntime::copy_frame(u32 *destination) {
+void EmulatorRuntime::copy_frame(std::uint32_t *destination) {
   if (!destination) {
     return;
   }
   std::lock_guard<std::mutex> lock(frame_mutex_);
-  std::memcpy(destination, frame_.data(), PixelCount * sizeof(u32));
+  std::memcpy(destination, frame_.data(), PixelCount * sizeof(std::uint32_t));
 }
 
-u64 EmulatorRuntime::frame_count() const {
+std::uint64_t EmulatorRuntime::frame_count() const {
   return frame_count_.load(std::memory_order_relaxed);
 }
 
@@ -294,7 +294,7 @@ double EmulatorRuntime::frame_rate() const {
   return emulator_ ? emulator_->FRAME_RATE : 0.0;
 }
 
-u16 EmulatorRuntime::mapper() const {
+std::uint16_t EmulatorRuntime::mapper() const {
   if (!emulator_ || !loaded()) {
     return -1;
   }
@@ -314,23 +314,25 @@ NesEmulator *EmulatorRuntime::instance() const {
   return emulator_;
 }
 
-void EmulatorRuntime::audio_callback(f64 sample) {
+void EmulatorRuntime::audio_callback(double sample) {
   if (active_) {
     active_->on_audio(sample);
   }
 }
 
-void EmulatorRuntime::frame_callback(framebuffer buffer) {
+void EmulatorRuntime::frame_callback(
+  std::uint32_t buffer[NES_FRAME_HEIGHT * NES_FRAME_WIDTH]
+) {
   if (active_) {
     if (active_->color_filter_ != NORMAL_COLOR) {
       if (active_->color_filter_ == RED_ONLY_COLOR) {
-        for (u16 x = 0; x < 61440; x++)
+        for (std::uint16_t x = 0; x < 61440; x++)
           buffer[x] &= 0xFFFF0000;
       } else if (active_->color_filter_ == GREEN_ONLY_COLOR) {
-        for (u16 x = 0; x < 61440; x++)
+        for (std::uint16_t x = 0; x < 61440; x++)
           buffer[x] &= 0xFF00FF00;
       } else if (active_->color_filter_ == BLUE_ONLY_COLOR) {
-        for (u16 x = 0; x < 61440; x++)
+        for (std::uint16_t x = 0; x < 61440; x++)
           buffer[x] &= 0xFF0000FF;
       }
     }
@@ -339,7 +341,7 @@ void EmulatorRuntime::frame_callback(framebuffer buffer) {
   }
 }
 
-void EmulatorRuntime::on_audio(f64 sample) {
+void EmulatorRuntime::on_audio(double sample) {
   if (!audio_enabled_.load(std::memory_order_relaxed)) {
     return;
   }
@@ -347,10 +349,12 @@ void EmulatorRuntime::on_audio(f64 sample) {
   nanones_audio_push(static_cast<float>(sample));
 }
 
-void EmulatorRuntime::on_frame(framebuffer buffer) {
+void EmulatorRuntime::on_frame(
+  std::uint32_t buffer[NES_FRAME_HEIGHT * NES_FRAME_WIDTH]
+) {
   if (buffer) {
     std::lock_guard<std::mutex> lock(frame_mutex_);
-    std::memcpy(frame_.data(), buffer, PixelCount * sizeof(u32));
+    std::memcpy(frame_.data(), buffer, PixelCount * sizeof(std::uint32_t));
   }
   frame_count_.fetch_add(1, std::memory_order_relaxed);
   pace_frame();
@@ -378,16 +382,16 @@ void EmulatorRuntime::pace_frame() {
     return;
   }
 
-  const i64 period = frame_period_ns_.load(std::memory_order_relaxed);
+  const std::int64_t period = frame_period_ns_.load(std::memory_order_relaxed);
   if (period <= 0) {
     return;
   }
 
-  using clock   = std::chrono::steady_clock;
-  const i64 now = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    clock::now().time_since_epoch()
+  using clock            = std::chrono::steady_clock;
+  const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                             clock::now().time_since_epoch()
   )
-                    .count();
+                             .count();
 
   if (next_deadline_ns_ == 0) {
     next_deadline_ns_ = now + period;
@@ -402,11 +406,12 @@ void EmulatorRuntime::pace_frame() {
   while (running_.load(std::memory_order_relaxed) &&
          !paused_.load(std::memory_order_relaxed) &&
          !max_mode_.load(std::memory_order_relaxed)) {
-    const i64 current   = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                            clock::now().time_since_epoch()
-    )
-                            .count();
-    const i64 remaining = next_deadline_ns_ - current;
+    const std::int64_t current =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(
+        clock::now().time_since_epoch()
+      )
+        .count();
+    const std::int64_t remaining = next_deadline_ns_ - current;
     if (remaining <= 0) {
       break;
     }
@@ -430,6 +435,6 @@ void EmulatorRuntime::update_period() {
     return;
   }
   frame_period_ns_.store(
-    static_cast<i64>(1000000000.0 / rate), std::memory_order_relaxed
+    static_cast<std::int64_t>(1000000000.0 / rate), std::memory_order_relaxed
   );
 }
