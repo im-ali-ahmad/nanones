@@ -297,6 +297,111 @@ void NesEmulator_change_audio_rate(NesEmulator *emu, uint32_t rate) {
   }
 }
 
+static uint32_t        rng_state = 0x12345678;
+static inline uint32_t fast_rand(void) {
+  uint32_t x = rng_state;
+  x ^= x << 13;
+  x ^= x >> 17;
+  x ^= x << 5;
+  return rng_state = x;
+}
+
+static const uint8_t CRT_RAMP[8] = {
+  0x0F, 0x0D, 0x00, 0x0C, 0x10, 0x16, 0x20, 0x30
+};
+
+void render_crt_static(uint32_t frame[240 * 256], uint32_t frame_count) {
+  float hum_phase = frame_count * 0.08f;
+
+  for (int y = 0; y < 240; y++) {
+    int h_jitter = (int)(fast_rand() % 3) - 1;
+    if ((fast_rand() & 0xFF) < 8) {
+      h_jitter += (int)(fast_rand() % 9) - 4;
+    }
+
+    float hum_wave = sinf((y * 0.05f) + hum_phase) * 1.5f;
+
+    int     streak_len = 0;
+    uint8_t streak_val = 0x30;
+
+    for (int x = 0; x < 256; x++) {
+      int      out_x = (x + h_jitter) & 0xFF;
+      uint32_t r     = fast_rand();
+
+      if (streak_len > 0) {
+        frame[y * 256 + out_x] = COLOR_PALETTE_NTSC[streak_val];
+        streak_len--;
+        continue;
+      }
+
+      if ((r & 0x1FF) == 0) {
+        streak_len = (r >> 9) & 0x0F;
+        streak_val = (r & 0x1000) ? 0x30 : 0x0F;
+
+        frame[y * 256 + out_x] = COLOR_PALETTE_NTSC[streak_val];
+        continue;
+      }
+
+      int noise_idx = (r & 0x07) + (int)hum_wave;
+
+      if (noise_idx < 0)
+        noise_idx = 0;
+      if (noise_idx > 7)
+        noise_idx = 7;
+
+      frame[y * 256 + out_x] = COLOR_PALETTE_NTSC[CRT_RAMP[noise_idx]];
+    }
+  }
+}
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+static uint32_t      audio_rng_state = 0x87654321;
+static inline double rand_bipolar(void) {
+  return ((double)(fast_rand() >> 1) / (double)0x3FFFFFFF) - 1.0;
+}
+
+static double pink_b0 = 0.0, pink_b1 = 0.0, pink_b2 = 0.0;
+static double lp_state      = 0.0;
+static double hum_phase     = 0.0;
+static double flyback_phase = 0.0;
+static double crackle_env   = 0.0;
+
+double sample_crt_static(double sample_rate) {
+  double white = rand_bipolar();
+
+  pink_b0     = 0.99765 * pink_b0 + white * 0.0990460;
+  pink_b1     = 0.96300 * pink_b1 + white * 0.2965164;
+  pink_b2     = 0.57000 * pink_b2 + white * 1.0526913;
+  double pink = (pink_b0 + pink_b1 + pink_b2 + white * 0.1848) * 0.18;
+
+  double alpha = 5000.0 / (sample_rate + 5000.0);
+  lp_state += alpha * (pink - lp_state);
+  double static_hiss = lp_state * 0.65;
+
+  hum_phase += (2.0 * M_PI * 60.0) / sample_rate;
+  if (hum_phase > 2.0 * M_PI)
+    hum_phase -= 2.0 * M_PI;
+  double ac_hum = (sin(hum_phase) * 0.06) + (sin(hum_phase * 2.0) * 0.03) +
+                  (sin(hum_phase * 3.0) * 0.015);
+
+  if ((fast_rand() & 0x7FF) == 0) {
+    crackle_env = rand_bipolar() * 0.8;
+  }
+  double crackle = crackle_env;
+  crackle_env *= 0.85;
+
+  flyback_phase += (2.0 * M_PI * 15734.0) / sample_rate;
+  if (flyback_phase > 2.0 * M_PI)
+    flyback_phase -= 2.0 * M_PI;
+  double flyback_whine = sin(flyback_phase) * 0.008;
+
+  double mixed = static_hiss + ac_hum + crackle + flyback_whine;
+  return tanh(mixed);
+}
+
 void NesEmulator_clock(NesEmulator *emu) {
   if (validate_emulator_full(emu)) {
     GlobalMemory_run(emu->memory);
@@ -314,14 +419,11 @@ void NesEmulator_clock(NesEmulator *emu) {
   emu->extra_sample                  = accumulated_samples - sample_count;
 
   for (uint32_t i = 0; i < sample_count; i++) {
-    emu->on_audio_ready(rand() / (f64)RAND_MAX * 2.0 - 1.0);
+    emu->on_audio_ready(sample_crt_static(emu->memory->audio_rate));
   }
 
   uint32_t frame[61440];
-  for (size_t i = 0; i < 61440; i++) {
-    frame[i] = COLOR_PALETTE_NTSC[rand() % 64];
-  }
-
+  render_crt_static(frame, emu->random_frame_count++);
   emu->on_frame_ready(frame);
 }
 
