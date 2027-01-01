@@ -11,7 +11,7 @@ extern "C" {
 const uint16_t NES_FRAME_HEIGHT = 240;
 const uint16_t NES_FRAME_WIDTH  = 256;
 
-#define NANONES_CORE_VERSION "26.12.31-1"
+#define NANONES_CORE_VERSION "27.1.1-1"
 
 typedef void OnFrameReady(uint32_t buffer[NES_FRAME_HEIGHT * NES_FRAME_WIDTH]);
 typedef void OnAudioReady(double sample);

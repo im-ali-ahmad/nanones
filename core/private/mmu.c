@@ -85,7 +85,8 @@ void reset_dma(GlobalMemory *m) {
   }
 
   if (m->cpu) {
-    m->cpu->halted = false;
+    m->cpu->halted   = false;
+    m->cpu->rdy_line = true;
   }
 }
 
@@ -101,16 +102,17 @@ static inline void dma_write_cycle(GlobalMemory *m, u16 addr, u8 val) {
 }
 
 static inline void update_dma_halted(GlobalMemory *m) {
-  m->cpu->halted = m->oamdma_active || m->apu->dmc.dma_active;
+  m->cpu->halted   = m->oamdma_active || m->apu->dmc.dma_active;
+  m->cpu->rdy_line = !m->cpu->halted;
 }
 
 static inline void execute_dmc_read_cycle(GlobalMemory *m) {
   read_cpu_bus(m, m->apu->dmc.dma_addr, &m->cpu->last_bus);
-  m->apu->dmc.dma_val    = m->cpu->last_bus;
-  m->apu->dmc.dma_ready  = true;
+  m->apu->dmc.dma_val   = m->cpu->last_bus;
+  m->apu->dmc.dma_ready = true;
+  NesCPU_clock_cycle(m->cpu);
   m->apu->dmc.dma_active = false;
   update_dma_halted(m);
-  NesCPU_clock_cycle(m->cpu);
 }
 
 static void finish_dmc_dma(GlobalMemory *m, u16 halt_addr) {
@@ -540,7 +542,7 @@ void GlobalMemory_run(GlobalMemory *mem) {
   }
 }
 
-#define SAVE_VERSION 3
+#define SAVE_VERSION 4
 
 static void serialize_header(Serial *s) {
   static const u8 magic[8] = {'n', 'a', 'n', 'o', 'N', 'E', 'S', 0x1A};
@@ -590,9 +592,13 @@ static void serialize_cpu(Serial *s, NesCPU *c) {
   serial_u8(s, &c->y);
   serial_u8(s, &c->p);
   serial_u8(s, &c->last_bus);
+  serial_u16(s, &c->pending_read_addr);
 
   serial_bool(s, &c->jammed);
   serial_bool(s, &c->halted);
+  serial_bool(s, &c->rdy_line);
+  serial_bool(s, &c->pending_read);
+  serial_bool(s, &c->last_read_stalled);
   serial_bool(s, &c->nmi_line);
   serial_bool(s, &c->nmi_previous);
   serial_bool(s, &c->nmi_edge_detected);

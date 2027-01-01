@@ -21,22 +21,26 @@ typedef struct NesCPU {
   u8  y;
   u8  p;
 
-  u8 last_bus;
+  u8  last_bus;
+  u16 pending_read_addr;
 
-  bool jammed ;
-  bool halted ;
+  bool jammed;
+  bool halted;
+  bool rdy_line;
+  bool pending_read;
+  bool last_read_stalled;
 
-  bool nmi_line ;
-  bool nmi_previous ;
-  bool nmi_edge_detected ;
-  bool nmi_edge_deferred ;
-  bool nmi_pending ;
-  bool irq_line_sampled ;
-  bool irq_detector_pending ;
-  bool irq_sampled ;
-  bool irq_line ;
-  bool interrupt_pending ;
-  bool reset_pending ;
+  bool nmi_line;
+  bool nmi_previous;
+  bool nmi_edge_detected;
+  bool nmi_edge_deferred;
+  bool nmi_pending;
+  bool irq_line_sampled;
+  bool irq_detector_pending;
+  bool irq_sampled;
+  bool irq_line;
+  bool interrupt_pending;
+  bool reset_pending;
 } NesCPU;
 
 NesCPU *NesCPU_new(

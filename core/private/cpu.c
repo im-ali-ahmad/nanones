@@ -32,6 +32,7 @@ void NesCPU_power_on(NesCPU *cpu) {
   cpu->read          = read;
   cpu->write         = write;
   cpu->clock         = clock;
+  cpu->rdy_line      = true;
   cpu->reset_pending = true;
 }
 
@@ -40,9 +41,12 @@ void NesCPU_reset(NesCPU *cpu) {
     return;
   }
 
-  cpu->reset_pending = true;
-  cpu->jammed        = false;
-  cpu->halted        = false;
+  cpu->reset_pending     = true;
+  cpu->jammed            = false;
+  cpu->halted            = false;
+  cpu->rdy_line          = true;
+  cpu->pending_read      = false;
+  cpu->last_read_stalled = false;
 
   cpu->nmi_previous      = cpu->nmi_line;
   cpu->nmi_edge_detected = false;
@@ -94,10 +98,22 @@ static inline void write(NesCPU *c, u16 addr, const u8 val) {
 }
 
 static inline u8 read(NesCPU *c, u16 addr) {
-  u8 val = c->last_bus;
+  c->pending_read_addr = addr;
+  c->pending_read      = true;
+  bool rdy_stalled     = false;
+
+  while (!c->rdy_line) {
+    rdy_stalled = true;
+    clock(c);
+  }
+
+  u64 bus_cycles = c->bus_cycles;
+  u8  val        = c->last_bus;
   c->read(c->memory, addr, &val);
+  c->last_read_stalled = rdy_stalled || c->bus_cycles != bus_cycles;
   if (addr != 0x4015)
     c->last_bus = val;
+  c->pending_read = false;
   clock(c);
   return val;
 }
@@ -569,6 +585,11 @@ static void sax(NesCPU *c, u16 addr) {
 }
 
 static inline void unstable_store(NesCPU *c, u16 addr, u8 index, u8 value) {
+  if (c->last_read_stalled) {
+    write(c, addr, value);
+    return;
+  }
+
   u16 base = addr - index;
   u8  mask = (u8)((base >> 8) + 1);
 
