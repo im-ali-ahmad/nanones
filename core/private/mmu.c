@@ -107,7 +107,17 @@ static inline void update_dma_halted(GlobalMemory *m) {
 }
 
 static inline void execute_dmc_read_cycle(GlobalMemory *m) {
-  read_cpu_bus(m, m->apu->dmc.dma_addr, &m->cpu->last_bus);
+  u16 dma_addr = m->apu->dmc.dma_addr;
+  read_cpu_bus(m, dma_addr, &m->cpu->last_bus);
+
+  u16 conflict_addr = 0x4000 | (dma_addr & 0x1F);
+  if (conflict_addr == 0x4016 || conflict_addr == 0x4017) {
+    u8 dummy = m->cpu->last_bus;
+    NesController_read(
+      &m->controllers[conflict_addr - 0x4016], m->cpu->steps, &dummy
+    );
+  }
+
   m->apu->dmc.dma_val   = m->cpu->last_bus;
   m->apu->dmc.dma_ready = true;
   NesCPU_clock_cycle(m->cpu);

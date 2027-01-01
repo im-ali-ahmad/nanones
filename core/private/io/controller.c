@@ -16,7 +16,11 @@ void NesController_set_buttons(NesController *controller, u8 buttons) {
 void NesController_read(NesController *controller, u64 cpu_cycle, u8 *val) {
   const u8 open_bus = *val;
 
-  if (controller->last_read_valid && controller->last_read_cycle == cpu_cycle) {
+  if (
+    controller->last_read_valid &&
+    (controller->last_read_cycle + 1 == cpu_cycle)
+  ) {
+    controller->last_read_cycle = cpu_cycle;
     *val = (open_bus & 0xA0) | 0x40 | controller->last_read_value;
     return;
   }
