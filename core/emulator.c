@@ -3,6 +3,7 @@
 #include "private/mmu.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static inline bool validate_emulator(NesEmulator *emu) {
@@ -48,6 +49,8 @@ NesEmulator *NesEmulator_new(
   if (emu) {
     emu->on_audio_ready = on_audio_ready;
     emu->on_frame_ready = on_frame_ready;
+
+    emu->FRAME_RATE = 60.0;
 
     emu->memory =
       GlobalMemory_new(emu, audio_sample_rate, audioready, frameready);
@@ -242,12 +245,8 @@ bool NesEmulator_unload(NesEmulator *emu) {
     return false;
   }
 
-  emu->FRAME_RATE = 0.0;
+  emu->FRAME_RATE = 60.0;
   return true;
-}
-
-bool NesEmulator_is_loaded(NesEmulator *emu) {
-  return validate_emulator_full(emu);
 }
 
 f64 NesEmulator_get_frame_rate(NesEmulator *emu) {
@@ -301,7 +300,29 @@ void NesEmulator_change_audio_rate(NesEmulator *emu, uint32_t rate) {
 void NesEmulator_clock(NesEmulator *emu) {
   if (validate_emulator_full(emu)) {
     GlobalMemory_run(emu->memory);
+    return;
   }
+
+  if (!validate_emulator(emu) || emu->FRAME_RATE <= 0.0) {
+    return;
+  }
+
+  const double samples_per_frame =
+    (double)emu->memory->audio_rate / emu->FRAME_RATE;
+  const double   accumulated_samples = samples_per_frame + emu->extra_sample;
+  const uint32_t sample_count        = (uint32_t)accumulated_samples;
+  emu->extra_sample                  = accumulated_samples - sample_count;
+
+  for (uint32_t i = 0; i < sample_count; i++) {
+    emu->on_audio_ready(rand() / (f64)RAND_MAX * 2.0 - 1.0);
+  }
+
+  uint32_t frame[61440];
+  for (size_t i = 0; i < 61440; i++) {
+    frame[i] = COLOR_PALETTE_NTSC[rand() % 64];
+  }
+
+  emu->on_frame_ready(frame);
 }
 
 uint16_t NesEmulator_get_current_mapper(NesEmulator *emulator) {

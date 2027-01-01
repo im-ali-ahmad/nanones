@@ -56,7 +56,7 @@ void apply_ui_style() {
 
   colors[ImGuiCol_Tab]          = ImVec4(0.10f, 0.12f, 0.16f, 1.00f);
   colors[ImGuiCol_TabHovered]   = ImVec4(0.20f, 0.27f, 0.37f, 1.00f);
-  colors[ImGuiCol_HeaderActive] = ImVec4(0.15f, 0.19f, 0.26f, 1.00f);
+  colors[ImGuiCol_TabSelected] = ImVec4(0.15f, 0.19f, 0.26f, 1.00f);
 
   colors[ImGuiCol_CheckMark]        = ImVec4(0.35f, 0.72f, 1.00f, 1.00f);
   colors[ImGuiCol_SliderGrab]       = ImVec4(0.30f, 0.62f, 0.90f, 1.00f);
@@ -231,14 +231,9 @@ void Application::render_ui() {
   ImGui::SetCursorPosX(
     std::max(
       ImGui::GetCursorPosX(),
-      ImGui::GetWindowWidth() - button_width * 3.0f - 48.0f
+      ImGui::GetWindowWidth() - button_width * 2.0f - 48.0f
     )
   );
-
-  if (ImGui::Button("Open ROM", ImVec2(button_width, 0.0f)))
-    open_rom_dialog();
-
-  ImGui::SameLine();
 
   ImGui::BeginDisabled(!loaded);
   if (ImGui::Button(paused ? "Resume" : "Pause", ImVec2(button_width, 0.0f))) {
@@ -256,35 +251,10 @@ void Application::render_ui() {
 
   ImGui::BeginChild("EmulatorViewport", ImVec2(0.0f, 0.0f), true);
 
-  if (!loaded) {
-    const ImVec2 size    = ImGui::GetContentRegionAvail();
-    const char  *message = "No ROM loaded";
-    const char  *hint    = "Open a Nintendo Entertainment System ROM to begin.";
+  const ImVec2 available = ImGui::GetContentRegionAvail();
 
-    const float message_width = ImGui::CalcTextSize(message).x;
-    const float hint_width    = ImGui::CalcTextSize(hint).x;
-
-    ImGui::SetCursorPos(ImVec2(
-      std::max(0.0f, (size.x - message_width) * 0.5f),
-      std::max(0.0f, (size.y - 30.0f) * 0.5f)
-    ));
-
-    ImGui::TextDisabled("%s", message);
-
-    ImGui::SetCursorPosX(std::max(0.0f, (size.x - hint_width) * 0.5f));
-
-    ImGui::TextDisabled("%s", hint);
-
-    ImGui::SetCursorPosX(std::max(0.0f, (size.x - 120.0f) * 0.5f));
-
-    if (ImGui::Button("Browse ROMs", ImVec2(120.0f, 32.0f)))
-      open_rom_dialog();
-  } else {
-    const ImVec2 available = ImGui::GetContentRegionAvail();
-
-    if (available.x > 0.0f && available.y > 0.0f) {
-      renderer_.draw_imgui_image(available.x, available.y, integer_scale_);
-    }
+  if (available.x > 0.0f && available.y > 0.0f) {
+    renderer_.draw_imgui_image(available.x, available.y, integer_scale_);
   }
 
   ImGui::EndChild();
@@ -297,10 +267,10 @@ void Application::render_ui() {
 
   ImGui::TextDisabled("Status");
   ImGui::SameLine(105.0f);
-  status_dot(loaded && !paused);
+  status_dot(!loaded || !paused);
   ImGui::SameLine();
   ImGui::TextUnformatted(
-    !loaded             ? "No ROM"
+    !loaded             ? "Preview"
     : runtime_.jammed() ? "Jammed"
     : paused            ? "Paused"
                         : "Running"
@@ -471,7 +441,7 @@ void Application::render_ui() {
 
         ImGui::Text("A / B");
         ImGui::SameLine(120.0f);
-        ImGui::TextDisabled("J / K");
+        ImGui::TextDisabled("K / J");
 
         ImGui::Text("Select / Start");
         ImGui::SameLine(120.0f);
@@ -485,7 +455,7 @@ void Application::render_ui() {
 
         ImGui::Text("A / B");
         ImGui::SameLine(120.0f);
-        ImGui::TextDisabled("Numpad 1 / 2");
+        ImGui::TextDisabled("Numpad 2 / 1");
 
         ImGui::Text("Select / Start");
         ImGui::SameLine(120.0f);

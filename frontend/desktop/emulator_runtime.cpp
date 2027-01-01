@@ -44,7 +44,11 @@ bool EmulatorRuntime::initialize() {
     return true;
   }
   emulator_ = NesEmulator_new(48000, audio_callback, frame_callback);
-  return emulator_ != nullptr;
+  if (!emulator_) {
+    return false;
+  }
+  start_worker();
+  return true;
 }
 
 bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
@@ -104,12 +108,14 @@ bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
 
   if (core_error) {
     error = core_error;
+    start_worker();
     return false;
   }
 
   if (!std::isfinite(emulator_->FRAME_RATE) || emulator_->FRAME_RATE <= 0.0) {
     error = "The ROM reported an invalid frame rate.";
     NesEmulator_unload(emulator_);
+    start_worker();
     return false;
   }
 
@@ -118,10 +124,15 @@ bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
   reset_frame_deadline();
   update_period();
   loaded_.store(true, std::memory_order_release);
-  running_.store(true, std::memory_order_release);
-  paused_.store(false, std::memory_order_release);
-  worker_ = std::thread(&EmulatorRuntime::worker, this);
+  start_worker();
   return true;
+}
+
+void EmulatorRuntime::start_worker() {
+  update_period();
+  paused_.store(false, std::memory_order_release);
+  running_.store(true, std::memory_order_release);
+  worker_ = std::thread(&EmulatorRuntime::worker, this);
 }
 
 void EmulatorRuntime::stop() {
@@ -444,12 +455,13 @@ void EmulatorRuntime::reset_frame_deadline() {
 }
 
 void EmulatorRuntime::update_period() {
-  if (!emulator_ || max_mode_.load(std::memory_order_relaxed)) {
+  if (max_mode_.load(std::memory_order_relaxed)) {
     frame_period_ns_.store(0, std::memory_order_relaxed);
     return;
   }
-  const double rate =
-    emulator_->FRAME_RATE * speed_.load(std::memory_order_relaxed);
+  const double base_rate =
+    emulator_ && emulator_->FRAME_RATE > 0.0 ? emulator_->FRAME_RATE : 60.0;
+  const double rate = base_rate * speed_.load(std::memory_order_relaxed);
   if (!std::isfinite(rate) || rate <= 0.0) {
     frame_period_ns_.store(0, std::memory_order_relaxed);
     return;

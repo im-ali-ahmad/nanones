@@ -452,6 +452,8 @@ void Application::process_event(const SDL_Event &event) {
   }
 
   if (event.key.key == SDLK_SPACE) {
+    if (!runtime_.loaded())
+      return;
     set_paused(!runtime_.paused());
     return;
   }

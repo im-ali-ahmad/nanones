@@ -11,7 +11,7 @@ extern "C" {
 const uint16_t NES_FRAME_HEIGHT = 240;
 const uint16_t NES_FRAME_WIDTH  = 256;
 
-#define NANONES_CORE_VERSION "27.1.1-2"
+#define NANONES_CORE_VERSION "27.1.1-3"
 
 typedef void OnFrameReady(uint32_t buffer[NES_FRAME_HEIGHT * NES_FRAME_WIDTH]);
 typedef void OnAudioReady(double sample);
@@ -48,6 +48,8 @@ typedef struct MainEmulator {
 
   NesRegionType forced_region;
   bool          forced_region_given;
+
+  double   extra_sample;
 } NesEmulator;
 
 NesEmulator *NesEmulator_new(
@@ -71,7 +73,6 @@ bool NesEmulator_hard_reset(NesEmulator *emulator);
 bool NesEmulator_unload(NesEmulator *emulator);
 void NesEmulator_dump(NesEmulator *emulator);
 
-bool   NesEmulator_is_loaded(NesEmulator *emulator);
 double NesEmulator_get_frame_rate(NesEmulator *emulator);
 
 void NesEmulator_get_save_data(

@@ -56,6 +56,7 @@ public:
   void on_audio(double sample);
   void on_frame(std::uint32_t buffer[NES_FRAME_HEIGHT * NES_FRAME_WIDTH]);
   void worker();
+  void          start_worker();
   void pace_frame();
   void update_period();
   void reset_frame_deadline();
