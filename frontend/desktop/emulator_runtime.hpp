@@ -58,6 +58,7 @@ public:
   void worker();
   void pace_frame();
   void update_period();
+  void reset_frame_deadline();
 
   static EmulatorRuntime *active_;
   NesEmulator            *emulator_ = nullptr;
@@ -74,7 +75,8 @@ public:
   std::atomic<float>      speed_{1.0f};
   std::atomic<uint64_t>   frame_count_{0};
   std::atomic<int64_t>    frame_period_ns_{0};
-  std::uint16_t           next_deadline_ns_ = 0;
+  std::atomic<int64_t>    next_deadline_ns_{0};
+  std::mutex              pacing_mutex_;
   std::int8_t             region_override_  = -1;
   char                    sha_of_rom_[65]{};
 

@@ -115,7 +115,7 @@ bool EmulatorRuntime::load_rom(const char *path, std::string &error) {
 
   std::memcpy(sha_of_rom_, sha, 65);
   frame_count_.store(0, std::memory_order_relaxed);
-  next_deadline_ns_ = 0;
+  reset_frame_deadline();
   update_period();
   loaded_.store(true, std::memory_order_release);
   running_.store(true, std::memory_order_release);
@@ -134,7 +134,7 @@ void EmulatorRuntime::stop() {
 void EmulatorRuntime::set_paused(bool value) {
   paused_.store(value, std::memory_order_release);
   if (!value) {
-    next_deadline_ns_ = 0;
+    reset_frame_deadline();
   }
 }
 
@@ -148,8 +148,8 @@ bool EmulatorRuntime::loaded() const {
 
 void EmulatorRuntime::set_max_mode(bool value) {
   max_mode_.store(value, std::memory_order_release);
-  next_deadline_ns_ = 0;
   update_period();
+  reset_frame_deadline();
 }
 
 bool EmulatorRuntime::max_mode() const {
@@ -158,8 +158,8 @@ bool EmulatorRuntime::max_mode() const {
 
 void EmulatorRuntime::set_speed(float speed) {
   speed_.store(std::clamp(speed, 0.5f, 4.0f), std::memory_order_release);
-  next_deadline_ns_ = 0;
   update_period();
+  reset_frame_deadline();
   if (emulator_ && loaded()) {
     std::lock_guard<std::mutex> lock(core_mutex_);
     NesEmulator_change_audio_rate(emulator_, 48000.0 * speed_.load());
@@ -246,7 +246,7 @@ bool EmulatorRuntime::save_state(const char *path) {
     return false;
   }
 
-  next_deadline_ns_ = 0;
+  reset_frame_deadline();
   return true;
 }
 
@@ -274,7 +274,7 @@ bool EmulatorRuntime::load_state(const char *path) {
   std::lock_guard<std::mutex> lock(core_mutex_);
   const bool                  success =
     NesEmulator_load_save_data(emulator_, data.data(), data.size());
-  next_deadline_ns_ = 0;
+  reset_frame_deadline();
   return success;
 }
 
@@ -382,36 +382,51 @@ void EmulatorRuntime::pace_frame() {
     return;
   }
 
-  const std::int64_t period = frame_period_ns_.load(std::memory_order_relaxed);
-  if (period <= 0) {
-    return;
-  }
-
   using clock            = std::chrono::steady_clock;
   const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
                              clock::now().time_since_epoch()
   )
                              .count();
 
-  if (next_deadline_ns_ == 0) {
-    next_deadline_ns_ = now + period;
-  } else {
-    next_deadline_ns_ += period;
-  }
+  std::int64_t deadline;
+  {
+    std::lock_guard<std::mutex> lock(pacing_mutex_);
+    if (max_mode_.load(std::memory_order_relaxed)) {
+      return;
+    }
 
-  if (now > next_deadline_ns_ + period * 2) {
-    next_deadline_ns_ = now + period;
+    const std::int64_t period =
+      frame_period_ns_.load(std::memory_order_relaxed);
+    if (period <= 0) {
+      return;
+    }
+
+    deadline = next_deadline_ns_.load(std::memory_order_relaxed);
+    if (deadline == 0) {
+      deadline = now + period;
+    } else {
+      deadline += period;
+    }
+
+    if (now > deadline + period * 2) {
+      deadline = now + period;
+    }
+    next_deadline_ns_.store(deadline, std::memory_order_relaxed);
   }
 
   while (running_.load(std::memory_order_relaxed) &&
          !paused_.load(std::memory_order_relaxed) &&
          !max_mode_.load(std::memory_order_relaxed)) {
+    if (next_deadline_ns_.load(std::memory_order_relaxed) != deadline) {
+      return;
+    }
+
     const std::int64_t current =
       std::chrono::duration_cast<std::chrono::nanoseconds>(
         clock::now().time_since_epoch()
       )
         .count();
-    const std::int64_t remaining = next_deadline_ns_ - current;
+    const std::int64_t remaining = deadline - current;
     if (remaining <= 0) {
       break;
     }
@@ -421,6 +436,11 @@ void EmulatorRuntime::pace_frame() {
       std::this_thread::yield();
     }
   }
+}
+
+void EmulatorRuntime::reset_frame_deadline() {
+  std::lock_guard<std::mutex> lock(pacing_mutex_);
+  next_deadline_ns_.store(0, std::memory_order_relaxed);
 }
 
 void EmulatorRuntime::update_period() {
